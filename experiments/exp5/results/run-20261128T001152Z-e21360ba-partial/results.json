@@ -1,0 +1,19 @@
+{
+  "experiment": "exp5",
+  "status": "partial",
+  "reason": "validation run stopped by user",
+  "targets": "/home/andrei/projects/CS5523/Competition2/data/val_review.json",
+  "labels": "/home/andrei/projects/CS5523/Competition2/data/val_review_ratings.json",
+  "total_target_pairs": 31492,
+  "processed_pairs": 348,
+  "unprocessed_pairs": 31144,
+  "missing_processed_pairs": 0,
+  "metrics_for_processed_pairs": {
+    "count": 348,
+    "rmse": 0.77352679521528,
+    "count_125": 127,
+    "rmse_125": 1.1228721644692148
+  },
+  "source_output": "/home/andrei/projects/CS5523/Competition2/tmp/evaluation/exp5/run-20261128T001152Z-e21360ba",
+  "output": "/home/andrei/projects/CS5523/Competition2/experiments/exp5/results/run-20261128T001152Z-e21360ba-partial"
+}

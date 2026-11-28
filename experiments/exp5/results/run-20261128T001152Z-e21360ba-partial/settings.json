@@ -1,0 +1,16 @@
+{
+  "targets_sha256": "3f04f919c573bd226232d54005102e1aee1d8c09a9462415f6859c2d31e837e3",
+  "index_metadata_sha256": "903c0226a30e1c81288286929f8dde9afcaebc4e0afbdb8c4c3c9ab163887db2",
+  "database": "/home/andrei/projects/CS5523/Competition2/tmp/sqlite/yelp.sqlite3",
+  "embeddings": "/home/andrei/projects/CS5523/Competition2/tmp/data/vespa/embeddings",
+  "index": "/home/andrei/projects/CS5523/Competition2/tmp/vespa/index",
+  "limit": 10,
+  "weights": {
+    "name_weight": 0.4,
+    "category_weight": 0.4,
+    "attribute_weight": 0.2,
+    "category_text_share": 0.5,
+    "exact_name_boost": 0.5
+  },
+  "labels": "/home/andrei/projects/CS5523/Competition2/data/val_review_ratings.json"
+}

@@ -1,0 +1,20 @@
+{
+  "experiment": "exp1",
+  "database": "/home/andrei/projects/CS5523/Competition2/tmp/sqlite/yelp.sqlite3",
+  "targets": "/home/andrei/projects/CS5523/Competition2/data/val_review.json",
+  "output": "/home/andrei/projects/CS5523/Competition2/experiments/exp1/results/run-20261127T172225Z-5c170050",
+  "min_common": 3,
+  "max_neighbors": 10,
+  "prediction_methods": {
+    "pearson": 30730,
+    "user_mean": 762
+  },
+  "labels": "/home/andrei/projects/CS5523/Competition2/data/val_review_ratings.json",
+  "metrics": {
+    "count": 31492,
+    "rmse": 0.780524116609258,
+    "count_125": 12531,
+    "rmse_125": 1.0197956861847028
+  },
+  "source_output": "/home/andrei/projects/CS5523/Competition2/tmp/evaluation/exp1/run-20261127T172225Z-5c170050"
+}

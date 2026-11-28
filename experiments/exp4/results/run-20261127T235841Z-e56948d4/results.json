@@ -1,0 +1,14 @@
+{
+  "experiment": "exp4",
+  "selector": "/home/andrei/projects/CS5523/Competition2/tmp/artifacts/exp4/run-20261127T235749Z-7041c43b/selector.json",
+  "targets": "/home/andrei/projects/CS5523/Competition2/data/val_review.json",
+  "shortcut": true,
+  "shortcut_pairs": 3351,
+  "output": "/home/andrei/projects/CS5523/Competition2/experiments/exp4/results/run-20261127T235841Z-e56948d4",
+  "metrics": {
+    "count": 31492,
+    "rmse": 0.6888396635350496,
+    "count_125": 12531,
+    "rmse_125": 0.9111401447583835
+  }
+}

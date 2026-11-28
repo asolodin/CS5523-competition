@@ -1,0 +1,18 @@
+{
+  "experiment": "exp6",
+  "database": "/home/andrei/projects/CS5523/Competition2/tmp/sqlite/yelp.sqlite3",
+  "targets": "/home/andrei/projects/CS5523/Competition2/data/val_review.json",
+  "model_sha256": "9f5ecf5df843c8dda20d3010df9a8415fcd0ff591cbc2e2196bcef26672dfeb8",
+  "prediction_methods": {
+    "ltr": 31492
+  },
+  "output": "/home/andrei/projects/CS5523/Competition2/experiments/exp6/results/run-20261127T224744Z-7e9b5c59",
+  "labels": "/home/andrei/projects/CS5523/Competition2/data/val_review_ratings.json",
+  "metrics": {
+    "count": 31492,
+    "rmse": 0.7930658137800818,
+    "count_125": 12531,
+    "rmse_125": 1.0440386766969274
+  },
+  "source_output": "/home/andrei/projects/CS5523/Competition2/tmp/evaluation/exp6/run-20261127T224744Z-7e9b5c59"
+}

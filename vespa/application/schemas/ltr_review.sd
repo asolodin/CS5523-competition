@@ -1,0 +1,108 @@
+schema ltr_review {
+    document ltr_review {
+        field review_id_num type long { indexing: summary | attribute }
+        field user_id_num type int { indexing: summary | attribute
+            attribute: fast-search }
+        field business_id_num type int { indexing: summary | attribute
+            attribute: fast-search }
+        field stars type int { indexing: summary | attribute }
+        field useful type int { indexing: summary | attribute }
+        field funny type int { indexing: summary | attribute }
+        field cool type int { indexing: summary | attribute }
+        field date_day type int { indexing: summary | attribute }
+        field text type string { indexing: summary | index
+            index: enable-bm25 }
+        field business_name type string { indexing: summary | index
+            index: enable-bm25 }
+        field business_categories type string { indexing: summary | index
+            index: enable-bm25 }
+        field business_stars type float { indexing: summary | attribute }
+        field is_open type int { indexing: summary | attribute }
+        field friend_count type int { indexing: summary | attribute }
+        field reviewer_count type int { indexing: summary | attribute }
+        field reviewer_mean type float { indexing: summary | attribute }
+        field reviewer_hist type tensor<float>(star[5]) { indexing: summary | attribute }
+        field business_count type int { indexing: summary | attribute }
+        field business_mean type float { indexing: summary | attribute }
+        field business_hist type tensor<float>(star[5]) { indexing: summary | attribute }
+        field attribute_values type tensor<float>(a[81]) { indexing: summary | attribute }
+        field attribute_known type tensor<float>(a[81]) { indexing: summary | attribute }
+        field category_embedding type tensor<bfloat16>(x[384]) { indexing: summary | attribute }
+        field review_embedding type tensor<bfloat16>(x[384]) { indexing: summary | attribute }
+    }
+    fieldset default { fields: business_name, business_categories }
+    rank-profile ltr_features inherits default {
+        inputs {
+            query(target_user): 0
+            query(target_business): 0
+            query(target_user_count): 0
+            query(target_user_mean): 0
+            query(target_business_count): 0
+            query(target_business_mean): 0
+            query(user_hist) tensor<float>(star[5])
+            query(business_hist) tensor<float>(star[5])
+            query(user_embedding) tensor<float>(x[384])
+            query(category_embedding) tensor<float>(x[384])
+            query(attribute_values) tensor<float>(a[81])
+            query(attribute_known) tensor<float>(a[81])
+            query(exact_name_businesses) tensor<float>(business{})
+        }
+        function name_score() { expression: 2 * atan(bm25(business_name) / 8) / 3.141592653589793 }
+        function exact_name() { expression: sum(tensorFromLabels(attribute(business_id_num), business) * query(exact_name_businesses)) }
+        function category_text() { expression: 2 * atan(bm25(business_categories) / 8) / 3.141592653589793 }
+        function category_similarity() { expression: sum(query(category_embedding) * attribute(category_embedding)) }
+        function attribute_overlap() { expression: sum(query(attribute_known) * attribute(attribute_known)) }
+        function attribute_similarity() {
+            expression { if(attribute_overlap() > 0,
+                sum(join(query(attribute_values), attribute(attribute_values), f(x,y)(if(x == y, 1, 0)))
+                    * query(attribute_known) * attribute(attribute_known)) / attribute_overlap(), 0) }
+        }
+        function same_user() { expression: if(attribute(user_id_num) == query(target_user), 1, 0) }
+        function same_business() { expression: if(attribute(business_id_num) == query(target_business), 1, 0) }
+        function review_stars() { expression: attribute(stars) }
+        function review_id() { expression: attribute(review_id_num) }
+        function review_day() { expression: attribute(date_day) }
+        function review_useful() { expression: attribute(useful) }
+        function review_funny() { expression: attribute(funny) }
+        function review_cool() { expression: attribute(cool) }
+        function business_stars() { expression: attribute(business_stars) }
+        function is_open() { expression: attribute(is_open) }
+        function friend_count() { expression: attribute(friend_count) }
+        function target_user_count() { expression: query(target_user_count) }
+        function target_user_mean() { expression: query(target_user_mean) }
+        function target_business_count() { expression: query(target_business_count) }
+        function target_business_mean() { expression: query(target_business_mean) }
+        function reviewer_count() { expression: if(same_user(), query(target_user_count), attribute(reviewer_count)) }
+        function reviewer_mean() { expression: if(same_user(), query(target_user_mean), attribute(reviewer_mean)) }
+        function candidate_business_count() { expression: if(same_business(), query(target_business_count), attribute(business_count)) }
+        function candidate_business_mean() { expression: if(same_business(), query(target_business_mean), attribute(business_mean)) }
+        function user_text_similarity() { expression: sum(query(user_embedding) * attribute(review_embedding)) }
+        function user_hist_similarity() {
+            expression { if(query(target_user_count) > 0 && reviewer_count() > 0,
+                if(same_user(), 1, cosine_similarity(query(user_hist), attribute(reviewer_hist), star)), 0) }
+        }
+        function business_hist_similarity() {
+            expression { if(query(target_business_count) > 0 && candidate_business_count() > 0,
+                if(same_business(), 1, cosine_similarity(query(business_hist), attribute(business_hist), star)), 0) }
+        }
+        function user_star_1() { expression: if(query(target_user_count) > 0, query(user_hist){star:0} / query(target_user_count), 0) }
+        function user_star_2() { expression: if(query(target_user_count) > 0, query(user_hist){star:1} / query(target_user_count), 0) }
+        function user_star_3() { expression: if(query(target_user_count) > 0, query(user_hist){star:2} / query(target_user_count), 0) }
+        function user_star_4() { expression: if(query(target_user_count) > 0, query(user_hist){star:3} / query(target_user_count), 0) }
+        function user_star_5() { expression: if(query(target_user_count) > 0, query(user_hist){star:4} / query(target_user_count), 0) }
+        function business_star_1() { expression: if(query(target_business_count) > 0, query(business_hist){star:0} / query(target_business_count), 0) }
+        function business_star_2() { expression: if(query(target_business_count) > 0, query(business_hist){star:1} / query(target_business_count), 0) }
+        function business_star_3() { expression: if(query(target_business_count) > 0, query(business_hist){star:2} / query(target_business_count), 0) }
+        function business_star_4() { expression: if(query(target_business_count) > 0, query(business_hist){star:3} / query(target_business_count), 0) }
+        function business_star_5() { expression: if(query(target_business_count) > 0, query(business_hist){star:4} / query(target_business_count), 0) }
+        first-phase { expression: bm25(business_name) + bm25(business_categories) }
+        match-features { name_score() exact_name() category_text() category_similarity() attribute_overlap()
+            attribute_similarity() same_user() same_business() review_stars() review_id() review_day()
+            review_useful() review_funny() review_cool() business_stars() is_open() friend_count()
+            target_user_count() target_user_mean() target_business_count() target_business_mean()
+            reviewer_count() reviewer_mean() candidate_business_count() candidate_business_mean()
+            user_text_similarity() user_hist_similarity() business_hist_similarity() user_star_1()
+            user_star_2() user_star_3() user_star_4() user_star_5() business_star_1() business_star_2()
+            business_star_3() business_star_4() business_star_5() }
+    }
+}

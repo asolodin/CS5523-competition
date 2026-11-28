@@ -1,0 +1,16 @@
+{
+  "experiment": "exp10",
+  "method": "rating",
+  "device": "cuda",
+  "checkpoint": "/home/andrei/projects/CS5523/Competition2/tmp/artifacts/exp10/run-20261127T235115Z-beecc727/model.pt",
+  "centers": null,
+  "cluster_neighbors": null,
+  "targets": "/home/andrei/projects/CS5523/Competition2/data/val_review.json",
+  "output": "experiments/exp10/results/run-20261127T235127Z-599ef37e",
+  "metrics": {
+    "count": 31492,
+    "rmse": 0.9208675986536988,
+    "count_125": 12531,
+    "rmse_125": 1.0574060629800692
+  }
+}
