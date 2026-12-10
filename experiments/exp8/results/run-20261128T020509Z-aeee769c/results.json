@@ -1,0 +1,23 @@
+{
+  "experiment": "exp8",
+  "database": "/home/andrei/projects/CS5523/Competition2/tmp/sqlite/yelp.sqlite3",
+  "targets": "/home/andrei/projects/CS5523/Competition2/data/val_review.json",
+  "clusters": "/home/andrei/projects/CS5523/Competition2/tmp/artifacts/exp8/run-20261128T020432Z-0b6dc76d/clusters.npz",
+  "blend_count": 10,
+  "exclude_target_pair": false,
+  "output": "/home/andrei/projects/CS5523/Competition2/experiments/exp8/results/run-20261128T020509Z-aeee769c",
+  "prediction_methods": {
+    "cluster_blend": 24176,
+    "cluster_pair": 7316
+  },
+  "specific_business_available": 24176,
+  "cluster_pair_available": 31492,
+  "labels": "/home/andrei/projects/CS5523/Competition2/data/val_review_ratings.json",
+  "missing": 0,
+  "metrics": {
+    "count": 31492,
+    "rmse": 0.8943714837674539,
+    "count_125": 12531,
+    "rmse_125": 1.2268172950251541
+  }
+}

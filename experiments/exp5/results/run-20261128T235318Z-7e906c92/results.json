@@ -1,0 +1,25 @@
+{
+  "experiment": "exp5",
+  "targets": "/home/andrei/projects/CS5523/Competition2/data/val_review.json",
+  "limit": 10,
+  "min_score": 0.75,
+  "weights": {
+    "name_weight": 0.7,
+    "category_weight": 0.2,
+    "attribute_weight": 0.1,
+    "category_text_share": 0.5,
+    "exact_name_boost": 0.5
+  },
+  "output": "/home/andrei/projects/CS5523/Competition2/experiments/exp5/results/run-20261128T235318Z-7e906c92",
+  "missing": 0,
+  "metrics": {
+    "count": 31492,
+    "rmse": 0.7230367325475386,
+    "count_125": 12531,
+    "rmse_125": 1.0015495002951367
+  },
+  "prediction_methods": {
+    "exp0_fallback": 27565,
+    "rated_businesses": 3927
+  }
+}

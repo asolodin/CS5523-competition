@@ -1,0 +1,24 @@
+{
+  "model": "/home/andrei/projects/CS5523/Competition2/tmp/artifacts/exp15/run-20261129T030646Z-3521f085/model.txt",
+  "pools": "/home/andrei/projects/CS5523/Competition2/experiments/exp15/results/run-20261129T024911Z-4bf57e7e/pools.jsonl",
+  "labels": "/home/andrei/projects/CS5523/Competition2/data/val_review_ratings.json",
+  "metrics": {
+    "count": 1000,
+    "rmse": 0.7634351678907517,
+    "count_125": 392,
+    "rmse_125": 1.0967997380955945
+  },
+  "heuristic_metrics": {
+    "count": 1000,
+    "rmse": 0.7585770964617109,
+    "count_125": 392,
+    "rmse_125": 1.0581506924226476
+  },
+  "baseline_metrics": {
+    "count": 1000,
+    "rmse": 0.765318514173504,
+    "count_125": 392,
+    "rmse_125": 1.1033935591111772
+  },
+  "output": "/home/andrei/projects/CS5523/Competition2/experiments/exp15/results/run-20261129T034116Z-f412cca9"
+}

@@ -1,0 +1,44 @@
+{
+  "experiment": "exp13",
+  "mode": "combined",
+  "training_partition": 0.975,
+  "training_sample": {
+    "source": "/home/andrei/projects/CS5523/Competition2/tmp/sqlite/yelp.sqlite3",
+    "seed": 42,
+    "seed_pairs": 8192,
+    "unique_users": 7269,
+    "unique_businesses": 5420,
+    "training_pairs": 129484,
+    "label": "last review in training file order",
+    "sample_sha256": "557b97f14c014b01a38f105dc6006eb31b4246a8c7b629740c0081ebc12288b0"
+  },
+  "targets": "data/val_review.json",
+  "checkpoint": "tmp/artifacts/exp13/overnight-20261128/heads/combined.pt",
+  "profiles": "tmp/artifacts/exp13/validation/run-20261128T0400Z",
+  "metrics": {
+    "count": 31492,
+    "rmse": 0.7429928541475997,
+    "count_125": 12531,
+    "rmse_125": 1.0100670511832681
+  },
+  "ablations": {
+    "text": {
+      "count": 31492,
+      "rmse": 0.8634520412821399,
+      "count_125": 12531,
+      "rmse_125": 1.2340792661480269
+    },
+    "numeric": {
+      "count": 31492,
+      "rmse": 0.7385395278431807,
+      "count_125": 12531,
+      "rmse_125": 0.9967843068945094
+    },
+    "combined": {
+      "count": 31492,
+      "rmse": 0.7429928541475997,
+      "count_125": 12531,
+      "rmse_125": 1.0100670511832681
+    }
+  }
+}

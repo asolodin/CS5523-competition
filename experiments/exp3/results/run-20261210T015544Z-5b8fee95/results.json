@@ -1,0 +1,13 @@
+{
+  "experiment": "exp3",
+  "device": "cuda",
+  "checkpoint": "/home/andrei/projects/CS5523/Competition2/tmp/artifacts/setup/validation_matched/exp3-b07d8570bb75/full/run-20261210T014458Z-9c6d4c36/model.pt",
+  "cache": "/home/andrei/projects/CS5523/Competition2/tmp/data/setup/validation_matched/full_history",
+  "output": "/home/andrei/projects/CS5523/Competition2/experiments/exp3/results/run-20261210T015544Z-5b8fee95",
+  "metrics": {
+    "count": 31492,
+    "rmse": 0.7227415482993402,
+    "count_125": 12531,
+    "rmse_125": 0.9431250124526515
+  }
+}

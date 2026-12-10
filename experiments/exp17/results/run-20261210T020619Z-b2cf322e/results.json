@@ -1,0 +1,21 @@
+{
+  "experiment": "exp17",
+  "selector": "/home/andrei/projects/CS5523/Competition2/tmp/artifacts/exp17/run-20261210T020433Z-25535203/selector.json",
+  "models": [
+    "exp1",
+    "exp3",
+    "exp10",
+    "exp16"
+  ],
+  "targets": "/home/andrei/projects/CS5523/Competition2/data/val_review.json",
+  "shortcut": true,
+  "shortcut_pairs": 3271,
+  "shortcut_latest_weight": 0.8,
+  "output": "/home/andrei/projects/CS5523/Competition2/experiments/exp17/results/run-20261210T020619Z-b2cf322e",
+  "metrics": {
+    "count": 31492,
+    "rmse": 0.6804519356418207,
+    "count_125": 12531,
+    "rmse_125": 0.8627779461968236
+  }
+}

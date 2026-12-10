@@ -1,0 +1,20 @@
+{
+  "experiment": "exp14",
+  "database": "/home/andrei/projects/CS5523/Competition2/tmp/sqlite/yelp.sqlite3",
+  "targets": "/home/andrei/projects/CS5523/Competition2/data/val_review.json",
+  "clusters": "/home/andrei/projects/CS5523/Competition2/tmp/artifacts/exp14/run-20261128T175705Z-062a423d/clusters.npz",
+  "min_common": 3,
+  "max_neighbors": 10,
+  "prediction_methods": {
+    "user_mean": 16625,
+    "pearson": 14867
+  },
+  "mean_neighbors": 1.3486599771370507,
+  "labels": "/home/andrei/projects/CS5523/Competition2/data/val_review_ratings.json",
+  "metrics": {
+    "count": 31492,
+    "rmse": 0.8987144522644585,
+    "count_125": 12531,
+    "rmse_125": 1.1367785982143717
+  }
+}
