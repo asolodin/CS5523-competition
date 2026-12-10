@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tarfile
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -63,6 +64,49 @@ class SetupPipelineTests(unittest.TestCase):
         source.write_text('second')
         c, _ = stage_key('a', {'dep': '1'}, {'epochs': 2}, {'source': source}, {'python': '3'})
         self.assertNotEqual(a, c)
+
+    def test_selected_models_restore_to_their_default_checkpoint_paths(self):
+        config = tomllib.loads((ROOT / 'setup.toml').read_text())
+        pipeline = object.__new__(Pipeline)
+        pipeline.cache = Cache(self.root / 'cache', self.url, offline=True)
+        pipeline.versions = {}
+        pipeline.records, pipeline.paths = {}, {}
+        for name in ('exp3', 'exp10', 'exp4'):
+            target = self.root / config['models'][name]
+            selected = self.root / config['selected'][name]['checkpoint']
+            relative = selected.relative_to(target)
+            source = self.root / 'source' / name
+            (source / relative).parent.mkdir(parents=True)
+            (source / relative).write_text(name)
+            key, recipe = stage_key(name, {}, {}, {}, {})
+            pipeline.cache.pack(name, key, recipe, source)
+            restored = pipeline.stage(name, target, [], {}, [],
+                                      lambda _: self.fail('The cached model should be restored'))
+            self.assertEqual(restored, target)
+            self.assertEqual(selected.read_text(), name)
+
+    def test_cache_key_dependency_is_pinned(self):
+        project = tomllib.loads((ROOT / 'pyproject.toml').read_text())
+        self.assertIn('filelock==4.3.1', project['project']['dependencies'])
+
+    def test_experiment_defaults_use_the_configured_stores(self):
+        from experiments.exp0 import run as exp0
+        from experiments.exp1 import run as exp1
+        from experiments.exp10 import run as exp10
+        from experiments.exp16 import run as exp16
+
+        config = tomllib.loads((ROOT / 'setup.toml').read_text())
+        for experiment in (exp0, exp1, exp10, exp16):
+            self.assertEqual(experiment.parse_args([]).database, ROOT / config['stores']['database'])
+            self.assertEqual(experiment.parse_args(['--database', 'other.sqlite3']).database,
+                             Path('other.sqlite3'))
+        self.assertEqual(exp1.parse_args([]).workers, config['settings']['exp1']['workers'])
+        self.assertEqual(exp10.parse_args([]).data, ROOT / config['stores']['review_features'])
+        self.assertEqual(exp10.parse_args([]).checkpoint, ROOT / config['selected']['exp10']['checkpoint'])
+        options = exp16.parse_args([])
+        self.assertEqual(options.embeddings, ROOT / config['stores']['embeddings'])
+        self.assertEqual(options.clusters, ROOT / config['selected']['exp16']['clusters'])
+        self.assertEqual(options.distances, ROOT / config['selected']['exp16']['distances'])
 
     def test_build_reuse_and_detect_changed_file(self):
         cache = Cache(self.root / 'cache', self.url, offline=True)

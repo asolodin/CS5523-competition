@@ -52,6 +52,7 @@ class BaselineTests(unittest.TestCase):
                 self.assertEqual(json.loads(predictions.read_text())['stars'], 4)
             self.assertEqual((parent / 'existing.txt').read_text(), 'keep')
             recorded = data / 'experiments/exp0/results'
+            (data / 'setup.toml').write_text('[stores]\ndatabase = "tmp/sqlite/reviews.sqlite3"\n')
             arguments = ['run.py', '--database', str(database), '--targets', str(targets),
                          '--no-labels', '--output', str(recorded)]
             output = io.StringIO()

@@ -6,6 +6,7 @@ from collections import Counter
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import tomllib
 from uuid import uuid4
 
 from src.pearson_predictor import Exp1, predict_one
@@ -36,22 +37,28 @@ def run(database, targets_path, labels_path, output, workers=12, min_common=3, m
     return results
 
 
-def main():
+def parse_args(argv=None):
+    config = tomllib.loads((ROOT / 'setup.toml').read_text())
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    parser.add_argument('--database', type=Path, default=ROOT / 'tmp/sqlite/yelp.sqlite3')
+    parser.add_argument('--database', type=Path, default=ROOT / config['stores']['database'])
     parser.add_argument('--targets', type=Path, default=ROOT / 'data/val_review.json')
     parser.add_argument('--labels', type=Path, default=ROOT / 'data/val_review_ratings.json')
     parser.add_argument('--no-labels', dest='labels', action='store_const', const=None)
     parser.add_argument('--output', type=Path, default=ROOT / 'tmp/evaluation/exp1', help='parent directory for run outputs')
-    parser.add_argument('--workers', type=int, default=12, help='workers used to build similarities')
+    parser.add_argument('--workers', type=int, default=config['settings']['exp1']['workers'], help='workers used to build similarities')
     parser.add_argument('--min-common', type=int, default=3)
     parser.add_argument('--max-neighbors', type=int, default=10)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     allowed = (ROOT / 'tmp/evaluation', ROOT / 'experiments/exp1/results')
     if not any(args.output.resolve().is_relative_to(root.resolve()) for root in allowed):
         parser.error('output must be inside tmp/evaluation or experiments/exp1/results')
     if args.workers < 1 or args.min_common < 2 or args.max_neighbors < 1:
         parser.error('workers and max-neighbors must be positive; min-common must be at least 2')
+    return args
+
+
+def main():
+    args = parse_args()
     timestamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     output = args.output / f'run-{timestamp}-{uuid4().hex[:8]}'
     print(json.dumps(run(args.database, args.targets, args.labels, output, args.workers,

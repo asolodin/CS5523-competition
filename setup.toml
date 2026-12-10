@@ -43,9 +43,9 @@ clusters = "cluster_directory"
 distances = "numpy_directory"
 
 [models]
-exp3 = "tmp/artifacts/setup/validation_matched/exp3"
+exp3 = "tmp/artifacts/setup/validation_matched/exp3-b07d8570bb75"
 exp10 = "tmp/artifacts/setup/validation_matched/exp10"
-exp4 = "tmp/artifacts/setup/validation_matched/exp4"
+exp4 = "tmp/artifacts/setup/validation_matched/exp4-408ce9cf8ba0"
 
 [selected.exp3]
 checkpoint = "tmp/artifacts/setup/validation_matched/exp3-b07d8570bb75/full/run-20261210T014458Z-9c6d4c36/model.pt"

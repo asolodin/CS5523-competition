@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import tomllib
 from uuid import uuid4
 
 import numpy as np
@@ -31,27 +32,28 @@ def cluster_prediction(vectors, centers, ratings, neighbors):
     return values[:, 0] + weight * (values[:, 1] - values[:, 0])
 
 
-def main():
+def parse_args(argv=None):
+    config = tomllib.loads((ROOT / 'setup.toml').read_text())
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--database', type=Path, default=ROOT / 'tmp/sqlite/yelp.sqlite3')
+    parser.add_argument('--database', type=Path, default=ROOT / config['stores']['database'])
     parser.add_argument('--targets', type=Path, default=ROOT / 'data/val_review.json')
     parser.add_argument('--labels', type=Path, default=ROOT / 'data/val_review_ratings.json')
     parser.add_argument('--no-labels', dest='labels', action='store_const', const=None)
-    parser.add_argument('--data', type=Path, default=ROOT / 'tmp/data/review_features')
-    parser.add_argument('--checkpoint', type=Path)
+    parser.add_argument('--data', type=Path, default=ROOT / config['stores']['review_features'])
+    parser.add_argument('--checkpoint', type=Path, default=ROOT / config['selected']['exp10']['checkpoint'])
     parser.add_argument('--method', choices=('rating', 'cluster'), default='rating')
     parser.add_argument('--centers', type=Path)
     parser.add_argument('--cluster-neighbors', choices=(1, 2), type=int, default=2)
     parser.add_argument('--batch-size', type=int, default=1024)
     parser.add_argument('--output', type=Path, default=ROOT / 'tmp/evaluation/exp10')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.batch_size < 1:
         parser.error('batch size must be positive')
-    if args.checkpoint is None:
-        checkpoints = sorted((ROOT / 'tmp/artifacts/exp10').glob('run-*/model.pt'))
-        if not checkpoints:
-            parser.error('Train EXP10 first')
-        args.checkpoint = checkpoints[-1]
+    return args
+
+
+def main():
+    args = parse_args()
     checkpoint = torch.load(args.checkpoint, map_location='cpu', weights_only=True)
     metadata = json.loads((args.data / 'metadata.json').read_text())
     with args.database.open('rb') as stream:
@@ -64,7 +66,7 @@ def main():
         if args.centers is None:
             choices = sorted((ROOT / 'tmp/artifacts/exp10/clusters').glob('run-*/centers.npz'))
             if not choices:
-                parser.error('Fit EXP10 clusters first')
+                raise ValueError('Fit EXP10 clusters first')
             args.centers = choices[-1]
         with args.checkpoint.open('rb') as stream:
             model_hash = hashlib.file_digest(stream, 'sha256').hexdigest()

@@ -7,6 +7,7 @@ from contextlib import nullcontext
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import tomllib
 from uuid import uuid4
 
 import torch
@@ -69,17 +70,18 @@ def run(args, output):
     return summary
 
 
-def main():
+def parse_args(argv=None):
+    config = tomllib.loads((ROOT / 'setup.toml').read_text())
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--database', type=Path, default=ROOT / 'tmp/sqlite/yelp.sqlite3')
+    parser.add_argument('--database', type=Path, default=ROOT / config['stores']['database'])
     parser.add_argument('--targets', type=Path, default=ROOT / 'data/val_review.json')
     parser.add_argument('--labels', type=Path, default=ROOT / 'data/val_review_ratings.json')
     parser.add_argument('--no-labels', dest='labels', action='store_const', const=None)
-    parser.add_argument('--embeddings', type=Path, default=ROOT / 'tmp/data/vespa/embeddings')
-    parser.add_argument('--clusters', type=Path)
-    parser.add_argument('--distances', type=Path)
+    parser.add_argument('--embeddings', type=Path, default=ROOT / config['stores']['embeddings'])
+    parser.add_argument('--clusters', type=Path, default=ROOT / config['selected']['exp16']['clusters'])
+    parser.add_argument('--distances', type=Path, default=ROOT / config['selected']['exp16']['distances'])
     parser.add_argument('--output', type=Path, default=ROOT / 'tmp/evaluation/exp16')
-    parser.add_argument('--device', choices=('auto', 'cuda', 'cpu'), default='auto')
+    parser.add_argument('--device', choices=('auto', 'cuda', 'cpu'), default=config['settings']['exp16']['device'])
     parser.add_argument('--batch-size', type=int, default=32)
     parser.add_argument('--max-batch-comparisons', type=int, default=4000000)
     parser.add_argument('--threads', type=int, default=4)
@@ -87,14 +89,15 @@ def main():
     parser.add_argument('--top-fraction', type=float, default=.025)
     parser.add_argument('--shrinkage', type=float, default=5)
     parser.add_argument('--distance-penalty', type=float, default=.4)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if (min(args.batch_size, args.max_batch_comparisons, args.threads) < 1 or
             not 0 < args.top_fraction <= 1 or min(args.shrinkage, args.distance_penalty) < 0):
         parser.error('batch limits must be positive, top fraction in (0, 1], and weights nonnegative')
-    if args.clusters is None:
-        args.clusters = sorted((ROOT / 'tmp/artifacts/exp14').glob('run-*/clusters.npz'))[-1]
-    if args.distances is None:
-        args.distances = sorted((ROOT / 'tmp/data/exp14/category_distances').glob('run-*/metadata.json'))[-1].parent
+    return args
+
+
+def main():
+    args = parse_args()
     name = f"run-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{uuid4().hex[:8]}"
     print(json.dumps(run(args, args.output / name), indent=2), flush=True)
 
