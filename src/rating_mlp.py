@@ -4,6 +4,7 @@
 import argparse
 from contextlib import closing
 from datetime import datetime, timezone
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -14,7 +15,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from src.review_features import business_star_vectors
+from src.review_features import business_star_vectors, prepare
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,6 +41,8 @@ def load_cache(path):
         arrays['business_stars'] = np.load(stars_path, mmap_mode='r')
     else:
         database = Path(metadata['database'])
+        if not database.is_absolute():
+            database = ROOT / database
         with closing(sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True)) as db:
             arrays['business_stars'] = business_star_vectors(db, len(arrays['business_vectors']))
     return metadata, arrays
@@ -126,13 +129,22 @@ def train(cache, output, epochs, batch_size, seed, learning_rate):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--data', type=Path, default=ROOT / 'tmp/data/exp3/full')
-    parser.add_argument('--output', type=Path, default=ROOT / 'tmp/artifacts/exp3')
+    parser.add_argument('--data', type=Path, default=ROOT / 'tmp/data/exp3/full_history')
+    parser.add_argument('--database', type=Path)
+    parser.add_argument('--output', type=Path, default=ROOT / 'tmp/artifacts/exp3_full_history')
     parser.add_argument('--epochs', type=int, default=20)
     parser.add_argument('--batch-size', type=int, default=1024)
     parser.add_argument('--learning-rate', type=float, default=0.001)
     parser.add_argument('--seed', type=int, default=42)
     args = parser.parse_args()
+    if not args.data.exists():
+        prepare(args.database or ROOT / 'tmp/sqlite/yelp.sqlite3', args.data, full_history=True)
+    elif args.database is not None:
+        metadata = json.loads((args.data / 'metadata.json').read_text())
+        with args.database.open('rb') as source:
+            digest = hashlib.file_digest(source, 'sha256').hexdigest()
+        if digest != metadata['database_sha256']:
+            raise ValueError('Training cache and selected database do not match')
     timestamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     output = args.output / 'full' / f'run-{timestamp}-{uuid4().hex[:8]}' / 'model.pt'
     train(args.data, output, args.epochs, args.batch_size, args.seed, args.learning_rate)

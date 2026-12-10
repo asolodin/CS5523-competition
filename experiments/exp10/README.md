@@ -1,5 +1,7 @@
 # EXP10: user–business pair vectors
 
+The optional clustering method uses [E-means](https://e-means.github.io/#citing-this-work), Bessa et al., 2026.
+
 ```mermaid
 flowchart LR
     U[User features · 36] --> P[Concatenate]
@@ -13,7 +15,7 @@ flowchart LR
     H --> R[Rating head · 1]
 ```
 
-The shared input vectors contain user metadata, one-hot business attributes, category indicators, and user and business rating histories. Histories exclude the target pair. During training, each ID vector and its bias are independently masked with probability 0.3. The ID vectors, pair encoder, and rating head are trained together from scratch.
+The shared input vectors contain user metadata, one-hot business attributes, category indicators, and user and business rating histories. Histories exclude the target pair. During training, each ID vector and its bias are independently masked with probability 0.3. The ID vectors, pair encoder, and rating head are initialized randomly and trained together.
 
 $$
 L=\operatorname{MSE}(\hat r,r)+0.1\left[-\frac{1}{N}\sum_i\sum_{j\ne i}p_{ij}\log q_{ij}\right],\quad

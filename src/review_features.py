@@ -92,7 +92,7 @@ def business_star_vectors(db, count):
     return vectors
 
 
-def prepare(database, output):
+def prepare(database, output, full_history=False):
     output.mkdir(parents=True, exist_ok=False)
     with closing(sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True)) as db:
         db.execute('BEGIN')
@@ -107,6 +107,16 @@ def prepare(database, output):
                                    ('user_history', (count, 12), np.float32), ('business_history', (count, 12), np.float32)):
             arrays[name] = np.lib.format.open_memmap(output / f'{name}.npy', mode='w+', dtype=dtype, shape=shape)
         user_history, business_history = {}, {}
+        if full_history:
+            all_reviews = db.execute('''SELECT user_id_num, business_id_num, stars
+                                        FROM train_review ORDER BY julianday(date), review_id_num''')
+            for user, business, rating in all_reviews:
+                if user not in user_history:
+                    user_history[user] = History()
+                if business not in business_history:
+                    business_history[business] = History()
+                user_history[user].update(business, rating)
+                business_history[business].update(user, rating)
         rows = db.execute('SELECT review_id_num, user_id_num, business_id_num, stars, julianday(date) FROM train_review ORDER BY julianday(date), review_id_num')
         written = 0
         for timestamp, group in groupby(rows, key=lambda row: row[4]):
@@ -123,9 +133,10 @@ def prepare(database, output):
                 arrays['business_history'][written] = bh.features(user)
                 written += 1
                 pending.append((user, business, rating))
-            for user, business, rating in pending:
-                user_history[user].update(business, rating)
-                business_history[business].update(user, rating)
+            if not full_history:
+                for user, business, rating in pending:
+                    user_history[user].update(business, rating)
+                    business_history[business].update(user, rating)
             if written and written % 100000 < len(pending):
                 print(f'Prepared {written:,} reviews', flush=True)
         for array in arrays.values():
@@ -133,12 +144,17 @@ def prepare(database, output):
         del arrays
         with database.open('rb') as source:
             database_hash = hashlib.file_digest(source, 'sha256').hexdigest()
-        metadata = {'database': str(database.resolve()), 'database_sha256': database_hash,
+        resolved_database = database.resolve()
+        database_name = (str(resolved_database.relative_to(ROOT)) if resolved_database.is_relative_to(ROOT)
+                         else str(resolved_database))
+        metadata = {'database': database_name, 'database_sha256': database_hash,
                     'training_rows': written,
                     'user_features': list(FEATURES), 'history_features': list(HISTORY_FEATURES),
                     'attribute_columns': attrs, 'category_columns': categories,
                     'user_vector_shape': users.shape, 'business_vector_shape': businesses.shape,
                     'history_window': 10}
+        if full_history:
+            metadata['history_scope'] = 'full_training_excluding_target_pair'
         (output / 'metadata.json').write_text(json.dumps(metadata, indent=2) + '\n', encoding='utf-8')
     return metadata
 

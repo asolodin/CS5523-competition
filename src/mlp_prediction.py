@@ -66,17 +66,20 @@ def main():
     parser.add_argument('--targets', type=Path, default=ROOT / 'data/val_review.json')
     parser.add_argument('--labels', type=Path, default=ROOT / 'data/val_review_ratings.json')
     parser.add_argument('--no-labels', dest='labels', action='store_const', const=None)
-    parser.add_argument('--data', type=Path, default=ROOT / 'tmp/data/exp3/full')
+    parser.add_argument('--data', type=Path)
     parser.add_argument('--checkpoint', type=Path)
     parser.add_argument('--batch-size', type=int, default=1024)
-    parser.add_argument('--output', type=Path, default=ROOT / 'tmp/scratch/exp3')
+    parser.add_argument('--output', type=Path, default=ROOT / 'tmp/evaluation/exp3')
     args = parser.parse_args()
     if args.checkpoint is None:
-        checkpoints = sorted((ROOT / 'tmp/artifacts/exp3/full').glob('run-*/model.pt'))
+        checkpoints = sorted((ROOT / 'tmp/artifacts/exp3_full_history/full').glob('run-*/model.pt'))
         if not checkpoints:
             parser.error('no checkpoint found; train EXP3 first')
         args.checkpoint = checkpoints[-1]
     checkpoint = torch.load(args.checkpoint, map_location='cpu', weights_only=True)
+    if args.data is None:
+        scope = checkpoint['metadata'].get('history_scope')
+        args.data = ROOT / ('tmp/data/exp3/full_history' if scope == 'full_training_excluding_target_pair' else 'tmp/data/exp3/full')
     metadata = json.loads((args.data / 'metadata.json').read_text())
     if metadata != checkpoint['metadata']:
         raise ValueError('checkpoint and feature cache do not match')

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Predict ratings from similar businesses in the shared Vespa review index."""
+"""Predict ratings from similar businesses in the Vespa business index."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -17,6 +18,7 @@ import numpy as np
 import requests
 
 from src.evaluation import evaluate, read_rows
+from src.baseline_predictor import predict as baseline_predict, training_means
 from vespa import setup
 
 
@@ -35,7 +37,7 @@ def id_tensor(numbers):
 class BusinessSearch:
     def __init__(self, database, embeddings, index_dir, name, targets):
         metadata = json.loads((index_dir / 'metadata.json').read_text())
-        feed = json.loads((index_dir / 'feed.json').read_text())
+        feed = json.loads((index_dir / 'business_feed.json').read_text())
         with database.open('rb') as source:
             database_hash = hashlib.file_digest(source, 'sha256').hexdigest()
         with (embeddings / 'manifest.json').open('rb') as source:
@@ -47,10 +49,11 @@ class BusinessSearch:
         if not container['State']['Running'] or container['Config']['Labels']['competition2.index'] != str(index_dir.resolve()):
             raise ValueError('The selected Vespa container is not running with this index')
         self.endpoint = 'http://127.0.0.1:' + container['Config']['Labels']['competition2.query_port']
+        self.baseline = training_means(database)
         self.categories = np.load(embeddings / 'categories.npy', mmap_mode='r')
         self.names = defaultdict(list)
         self.ratings = defaultdict(dict)
-        with sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True) as db:
+        with closing(sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True)) as db:
             db.row_factory = sqlite3.Row
             self.users = dict(db.execute('SELECT user_id, user_id_num FROM users'))
             self.businesses = {row['business_id']: dict(row) for row in db.execute('SELECT * FROM businesses')}
@@ -65,21 +68,22 @@ class BusinessSearch:
                 if user in wanted:
                     self.ratings[user].setdefault(business, []).append({'review_id_num': review, 'stars': stars})
 
-    def query(self, user_id, business_id, limit, weights=None):
+    def query(self, user_id, business_id, limit, weights=None, min_score=0.75):
+        ratings = self.ratings.get(self.users.get(user_id), {})
+        if not ratings or business_id not in self.businesses:
+            return self.fallback(user_id, business_id)
         business = self.businesses[business_id]
         number = business['business_id_num']
-        ratings = self.ratings.get(self.users.get(user_id), {})
         name = business['name'] or ''
         categories = business['categories'] or ''
-        terms = ['true']
+        terms = ['business_id_num in (' + ', '.join(map(str, ratings)) + ')']
         if name.strip():
             terms.append('business_name contains ({grammar:"any"}text(@anchor_name))')
         if categories.strip():
             terms.append('business_categories contains ({grammar:"any"}text(@anchor_categories))')
         attributes = np.frombuffer(business['attributes'], dtype=np.int8).astype(float)
-        selection = 'rank(' + ', '.join(terms) + ')' if len(terms) > 1 else 'true'
-        query = ('select * from ltr_review where ' + selection + ' limit 0 | '
-                 f'all(group(business_id_num) max({limit}) each(output(max(relevance()))))')
+        selection = 'rank(' + ', '.join(terms) + ')' if len(terms) > 1 else terms[0]
+        query = f'select business_id_num from business where {selection} limit {limit}'
         body = {'yql': query, 'ranking.profile': 'exp5_hybrid', 'timeout': '120s',
                 'anchor_name': name, 'anchor_categories': categories,
                 'input.query(name_present)': int(bool(name.strip())),
@@ -99,21 +103,30 @@ class BusinessSearch:
         root = response.json()['root']
         if root.get('errors') or not root.get('coverage', {}).get('full'):
             raise ValueError(f'Vespa search failed or returned incomplete coverage: {root.get("errors")}')
-        group_lists = root.get('children', [{}])[0].get('children', [])
-        groups = group_lists[0].get('children', []) if group_lists else []
         neighbors = []
-        for group in groups:
-            candidate = int(group['value'])
+        for hit in root.get('children', []):
+            if hit['relevance'] < min_score:
+                continue
+            candidate = int(hit['fields']['business_id_num'])
             place = self.by_number[candidate]
             reviews = ratings.get(candidate, [])
-            rating = reviews[0]['stars'] if reviews else place['stars']
+            rating = reviews[0]['stars']
             neighbors.append({'business_id': place['business_id'], 'business_id_num': candidate,
-                              'name': place['name'], 'score': group['fields']['max(relevance())'],
+                              'name': place['name'], 'score': hit['relevance'],
                               'reviews': reviews, 'prediction_rating': rating,
-                              'prediction_rating_source': 'user_review' if reviews else 'business_stars'})
+                              'prediction_rating_source': 'user_review'})
         total = sum(row['score'] for row in neighbors)
-        stars = sum(row['score'] * row['prediction_rating'] for row in neighbors) / total if total else None
-        return {'user_id': user_id, 'business_id': business_id, 'stars': stars, 'neighbors': neighbors}
+        if not total:
+            return self.fallback(user_id, business_id)
+        stars = sum(row['score'] * row['prediction_rating'] for row in neighbors) / total
+        return {'user_id': user_id, 'business_id': business_id, 'stars': stars,
+                'method': 'rated_businesses', 'neighbors': neighbors}
+
+    def fallback(self, user_id, business_id):
+        target = {'user_id': user_id, 'business_id': business_id}
+        result = baseline_predict([target], *self.baseline)[0]
+        return {**target, 'stars': result['stars'], 'method': 'exp0_fallback',
+                'fallback_method': result['method'], 'neighbors': []}
 
 
 def prepare_output(args, settings, targets):
@@ -137,8 +150,9 @@ def save_results(output, predictions, args, weights):
     with (output / 'predictions.jsonl').open('w') as scores:
         for row in predictions:
             scores.write(json.dumps({key: row[key] for key in ('user_id', 'business_id', 'stars')}) + '\n')
-    results = {'experiment': 'exp5', 'targets': str(args.targets), 'limit': args.limit,
-               'weights': weights, 'output': str(output.resolve())}
+    results = {'experiment': 'exp5', 'targets': str(args.targets), 'limit': args.limit, 'min_score': args.min_score,
+               'weights': weights, 'prediction_methods': dict(Counter(row['method'] for row in predictions)),
+               'output': str(output.resolve())}
     if args.labels:
         labels = read_rows(args.labels)
         label_pairs = {(row['user_id'], row['business_id']) for row in labels}
@@ -166,9 +180,10 @@ def main():
     parser.add_argument('--resume', type=Path, help='resume an incomplete output directory')
     parser.add_argument('--workers', type=int, default=8)
     parser.add_argument('--limit', type=int, default=10)
-    parser.add_argument('--name-weight', type=float, default=0.4)
-    parser.add_argument('--category-weight', type=float, default=0.4)
-    parser.add_argument('--attribute-weight', type=float, default=0.2)
+    parser.add_argument('--min-score', type=float, default=0.75)
+    parser.add_argument('--name-weight', type=float, default=0.7)
+    parser.add_argument('--category-weight', type=float, default=0.2)
+    parser.add_argument('--attribute-weight', type=float, default=0.1)
     parser.add_argument('--category-text-share', type=float, default=0.5)
     parser.add_argument('--exact-name-boost', type=float, default=0.5)
     args = parser.parse_args()
@@ -187,9 +202,12 @@ def main():
         targets_hash = hashlib.file_digest(source, 'sha256').hexdigest()
     with (args.index_dir / 'metadata.json').open('rb') as source:
         index_hash = hashlib.file_digest(source, 'sha256').hexdigest()
+    with (args.index_dir / 'business_feed.json').open('rb') as source:
+        business_feed_hash = hashlib.file_digest(source, 'sha256').hexdigest()
     settings = {'targets_sha256': targets_hash, 'index_metadata_sha256': index_hash,
+                'business_feed_sha256': business_feed_hash,
                 'database': str(args.database.resolve()), 'embeddings': str(args.embeddings.resolve()),
-                'index': str(args.index_dir.resolve()), 'limit': args.limit, 'weights': weights,
+                'index': str(args.index_dir.resolve()), 'limit': args.limit, 'min_score': args.min_score, 'weights': weights,
                 'labels': str(args.labels.resolve()) if args.labels else None}
     output, predictions = prepare_output(args, settings, targets)
     if (output / 'results.json').exists():
@@ -199,7 +217,7 @@ def main():
     print(f'Already predicted {len(predictions):,}/{len(targets):,} pairs', flush=True)
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         with (output / 'prediction_details.jsonl').open('a') as details:
-            for row in pool.map(lambda target: search.query(target['user_id'], target['business_id'], args.limit, weights), targets[len(predictions):]):
+            for row in pool.map(lambda target: search.query(target['user_id'], target['business_id'], args.limit, weights, args.min_score), targets[len(predictions):]):
                 predictions.append(row)
                 details.write(json.dumps(row) + '\n')
                 details.flush()

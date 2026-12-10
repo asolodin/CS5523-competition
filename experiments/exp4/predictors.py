@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-from pathlib import Path
 
 import torch
 
@@ -11,7 +10,7 @@ from src.pearson_predictor import Exp1, predict_one
 from src.rating_mlp import RatingMLP
 
 
-def base_predictions(database, cache, checkpoint_path, targets, workers=12, batch_size=1024):
+def base_predictions(database, cache, checkpoint_path, targets, workers=12):
     checkpoint = torch.load(checkpoint_path, map_location='cpu', weights_only=True)
     metadata = json.loads((cache / 'metadata.json').read_text())
     if checkpoint['metadata'] != metadata:
@@ -28,19 +27,5 @@ def base_predictions(database, cache, checkpoint_path, targets, workers=12, batc
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     model = RatingMLP(checkpoint['input_width']).to(device)
     model.load_state_dict(checkpoint['state_dict'])
-    mlp = predict(model, features(cache, examples, checkpoint), device, batch_size)
+    mlp = predict(model, features(cache, examples, checkpoint), device, 1024)
     return pearson, mlp
-
-
-def latest_mlp_checkpoint(root):
-    checkpoints = sorted((root / 'tmp/artifacts/exp3/full').glob('run-*/model.pt'))
-    if not checkpoints:
-        raise FileNotFoundError('EXP3 checkpoint is missing')
-    return checkpoints[-1]
-
-
-def latest_pair_checkpoint(root):
-    checkpoints = sorted((root / 'tmp/artifacts/exp10').glob('run-*/model.pt'))
-    if not checkpoints:
-        raise FileNotFoundError('EXP10 checkpoint is missing')
-    return checkpoints[-1]

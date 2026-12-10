@@ -1,0 +1,153 @@
+[inputs]
+business = "data/business.json"
+users = "data/user.json"
+training = "data/train_review.json"
+validation_targets = "data/val_review.json"
+validation_labels = "data/val_review_ratings.json"
+
+[cache]
+folder_url = "https://drive.google.com/drive/folders/1Ijskc3T5RDY0pT8HOTO2Fe6OKf56gXXP"
+local_dir = "tmp/artifacts/setup/cache"
+prefer_remote = true
+
+[split]
+path = "tmp/data/validation_matched_split/run-20261129T200209Z-416bf95c"
+generator = "validation_matched"
+# Supply this only if the configured split is missing and must be regenerated.
+date_reference = ""
+expected_date_reference_sha256 = "a4edc050d14eec25373a75e7ee211d42f49f14f47230837d8c7849eb9c5f2f96"
+reference_database = "tmp/sqlite/yelp.sqlite3"
+reference_clusters = "tmp/artifacts/exp14/run-20261128T175705Z-062a423d/clusters.npz"
+reference_embeddings = "tmp/data/setup/reference_embeddings"
+expected_train_sha256 = "7e2511f1b15428c869661173c15c65fa2b5e0fd27324e679d8415237baa5782a"
+expected_holdout_sha256 = "c0aeb529b5543976f6dc093a857c45a0caaaa626069fd01f7f051a81b0940264"
+expected_targets_sha256 = "e362404a807f66904c82cc66a1747eefe52e74aff568f0e0f29c26ad2a4ecd72"
+expected_ratings_sha256 = "9bee281cb0b6cc5c5013bab051030d1b4c97596b0ec67ec88721aae2ec1441c7"
+
+[stores]
+database = "tmp/sqlite/setup/validation_matched/yelp.sqlite3"
+similarity = "tmp/sqlite/exp1-{database_sha256}.sqlite3"
+review_features = "tmp/data/setup/validation_matched/review_features"
+full_history = "tmp/data/setup/validation_matched/full_history"
+embeddings = "tmp/data/setup/validation_matched/embeddings"
+clusters = "tmp/artifacts/setup/validation_matched/clusters"
+distances = "tmp/data/setup/validation_matched/category_distances"
+
+[store_types]
+database = "sqlite"
+similarity = "sqlite"
+review_features = "numpy_directory"
+full_history = "numpy_directory"
+embeddings = "numpy_directory"
+clusters = "cluster_directory"
+distances = "numpy_directory"
+
+[models]
+exp3 = "tmp/artifacts/setup/validation_matched/exp3"
+exp10 = "tmp/artifacts/setup/validation_matched/exp10"
+exp4 = "tmp/artifacts/setup/validation_matched/exp4"
+
+[selected.exp3]
+checkpoint = "tmp/artifacts/setup/validation_matched/exp3-b07d8570bb75/full/run-20261210T014458Z-9c6d4c36/model.pt"
+
+[selected.exp4]
+checkpoint = "tmp/artifacts/setup/validation_matched/exp4-408ce9cf8ba0/run-20261210T023754Z-e17daebf/selector.json"
+
+[selected.exp10]
+checkpoint = "tmp/artifacts/setup/validation_matched/exp10/run-20261130T001204Z-2f30d85c/model.pt"
+
+[selected.exp16]
+clusters = "tmp/artifacts/setup/validation_matched/clusters/run-20261130T000530Z-73a76c4f/clusters.npz"
+distances = "tmp/data/setup/validation_matched/category_distances/run-20261130T000533Z-7753133c"
+
+[selected.exp17]
+checkpoint = "tmp/artifacts/exp17/run-20261210T020433Z-25535203/selector.json"
+
+# EXP4 uses these cache stages for inference. Each stage is downloaded as a
+# bundle with a checksum manifest; the feature file names apply to both dirs.
+[exp4_files]
+inference_stages = ["database", "similarity", "full_history", "review_features", "exp3", "exp10", "exp4"]
+training_stages = ["split"]
+database = "tmp/sqlite/setup/validation_matched/yelp.sqlite3"
+similarity = "tmp/sqlite/exp1-0109f45dc01c910770c977915e0fa6d742fd3287a04d194886d46b7de169c6ad.sqlite3"
+exp3_features = "tmp/data/setup/validation_matched/full_history"
+exp10_features = "tmp/data/setup/validation_matched/review_features"
+feature_files = [
+    "metadata.json",
+    "user_vectors.npy",
+    "business_vectors.npy",
+    "user_ids.npy",
+    "business_ids.npy",
+    "review_ids.npy",
+    "labels.npy",
+    "user_history.npy",
+    "business_history.npy",
+    "business_stars.npy",
+]
+exp3_checkpoint = "tmp/artifacts/setup/validation_matched/exp3-b07d8570bb75/full/run-20261210T014458Z-9c6d4c36/model.pt"
+exp10_checkpoint = "tmp/artifacts/setup/validation_matched/exp10/run-20261130T001204Z-2f30d85c/model.pt"
+selector_metadata = "tmp/artifacts/setup/validation_matched/exp4-408ce9cf8ba0/run-20261210T023754Z-e17daebf/selector.json"
+selector_weights = "tmp/artifacts/setup/validation_matched/exp4-408ce9cf8ba0/run-20261210T023754Z-e17daebf/selector.pt"
+holdout_targets = "tmp/data/validation_matched_split/run-20261129T200209Z-416bf95c/holdout_targets.jsonl"
+holdout_ratings = "tmp/data/validation_matched_split/run-20261129T200209Z-416bf95c/holdout_ratings.jsonl"
+
+[model_types]
+exp3 = "torch"
+exp10 = "torch"
+exp4 = "torch_selector"
+
+[settings.exp0]
+
+[settings.exp1]
+workers = 12
+
+[settings.exp3]
+device = "auto"
+epochs = 20
+batch_size = 512
+learning_rate = 0.003
+seed = 42
+
+[settings.exp4]
+device = "auto"
+workers = 12
+epochs = 100
+batch_size = 512
+learning_rate = 0.0003
+seed = 42
+patience = 8
+
+[settings.exp10]
+device = "auto"
+epochs = 20
+batch_size = 1024
+learning_rate = 0.001
+seed = 42
+vector_width = 256
+id_dropout = 0.3
+contrastive_weight = 0.1
+temperature = 0.1
+
+[settings.exp16]
+device = "auto"
+embedding_batch_size = 64
+cluster_counts = [2, 4, 8, 16, 32, 64, 128, 256, 512]
+cluster_epochs = 5
+expected_clusters = 64
+seed = 42
+
+[settings.exp17]
+device = "auto"
+workers = 12
+min_common = 3
+max_neighbors = 10
+include_exp16 = true
+rating_weights = [3, 3, 1, 1, 2]
+
+# Used only when regenerating the validation-matched split's reference clusters.
+[settings.split]
+device = "auto"
+embedding_batch_size = 64
+cluster_counts = [2, 4, 8, 16, 32, 64, 128, 256, 512]
+cluster_epochs = 5
+seed = 42

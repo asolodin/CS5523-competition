@@ -43,7 +43,7 @@ def main():
     parser.add_argument('--centers', type=Path)
     parser.add_argument('--cluster-neighbors', choices=(1, 2), type=int, default=2)
     parser.add_argument('--batch-size', type=int, default=1024)
-    parser.add_argument('--output', type=Path, default=ROOT / 'tmp/scratch/exp10')
+    parser.add_argument('--output', type=Path, default=ROOT / 'tmp/evaluation/exp10')
     args = parser.parse_args()
     if args.batch_size < 1:
         parser.error('batch size must be positive')

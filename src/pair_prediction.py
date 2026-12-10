@@ -9,7 +9,7 @@ from src.mlp_prediction import features, target_features
 from src.pair_model import PairModel
 
 
-def predict_pair_ratings(database, cache, checkpoint_path, targets, batch_size=1024):
+def predict_pair_ratings(database, cache, checkpoint_path, targets, batch_size=1024, device='auto'):
     checkpoint = torch.load(checkpoint_path, map_location='cpu', weights_only=True)
     metadata = json.loads((cache / 'metadata.json').read_text())
     with database.open('rb') as source:
@@ -18,7 +18,8 @@ def predict_pair_ratings(database, cache, checkpoint_path, targets, batch_size=1
         raise ValueError('Pair model, feature cache, and database do not match')
     examples = target_features(database, targets)
     vectors = features(cache, examples, checkpoint)
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    device = torch.device('cuda' if device == 'auto' and torch.cuda.is_available() else
+                          'cpu' if device == 'auto' else device)
     model = PairModel(checkpoint['input_width'], checkpoint['users'], checkpoint['businesses'],
                       checkpoint['vector_width']).to(device)
     model.load_state_dict(checkpoint['state_dict'])

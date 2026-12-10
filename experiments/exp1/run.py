@@ -42,14 +42,14 @@ def main():
     parser.add_argument('--targets', type=Path, default=ROOT / 'data/val_review.json')
     parser.add_argument('--labels', type=Path, default=ROOT / 'data/val_review_ratings.json')
     parser.add_argument('--no-labels', dest='labels', action='store_const', const=None)
-    parser.add_argument('--output', type=Path, default=ROOT / 'tmp/scratch/exp1', help='parent directory for run outputs')
+    parser.add_argument('--output', type=Path, default=ROOT / 'tmp/evaluation/exp1', help='parent directory for run outputs')
     parser.add_argument('--workers', type=int, default=12, help='workers used to build similarities')
     parser.add_argument('--min-common', type=int, default=3)
     parser.add_argument('--max-neighbors', type=int, default=10)
     args = parser.parse_args()
-    allowed = (ROOT / 'tmp/scratch', ROOT / 'tmp/evaluation', ROOT / 'experiments/exp1/results')
+    allowed = (ROOT / 'tmp/evaluation', ROOT / 'experiments/exp1/results')
     if not any(args.output.resolve().is_relative_to(root.resolve()) for root in allowed):
-        parser.error('output must be inside tmp/scratch, tmp/evaluation, or experiments/exp1/results')
+        parser.error('output must be inside tmp/evaluation or experiments/exp1/results')
     if args.workers < 1 or args.min_common < 2 or args.max_neighbors < 1:
         parser.error('workers and max-neighbors must be positive; min-common must be at least 2')
     timestamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')

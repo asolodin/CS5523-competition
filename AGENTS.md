@@ -5,7 +5,8 @@
 - `data/` contains only the provided project data. Treat it as read-only.
 - Never put code, generated data, inferred data, caches, or other outputs in `data/`.
 - Train models using only the provided training inputs and splits derived from them.
-- Validation data is for evaluation only. Validation examples, labels, and statistics must not enter model fitting, feature fitting, or training-split construction.
+- Do not use validation examples or labels as training examples or to fit model parameters or feature preprocessing.
+- Validation-set statistics may guide experiment design, hyperparameter selection, and training-split sampling. Training and holdout examples must come from the provided training data.
 - Derive selector-training examples and internal holdouts from training data. Keep naturally overlapping training and evaluation pairs without treating them specially based on their evaluation-set membership.
 
 ## Layout
@@ -27,7 +28,7 @@ All paths below are relative to this project root, including `tmp/`.
 | `src/` | Shared, maintained project code |
 | `test/` | Tests |
 
-- By default, write experiment outputs under `tmp/scratch/expN/`. Evaluation results may also be written under `tmp/evaluation/`. When explicitly recording results, write them under `experiments/expN/results/`.
+- By default, write experiment outputs under `tmp/scratch/expN/`. EXP0, EXP1, EXP3, EXP4, and EXP10 default to `tmp/evaluation/expN/`. When explicitly recording results, write them under `experiments/expN/results/`.
 - Experiments must be runnable repeatedly with the same arguments. Preserve earlier outputs in separate run directories and print each run's output location.
 - Keep test fixtures generated during execution under `tmp/`; do not write them into `data/` or `test/`.
 - Route runtime caches and logs into `tmp/` as well.

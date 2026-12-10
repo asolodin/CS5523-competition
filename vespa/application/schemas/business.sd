@@ -1,0 +1,13 @@
+schema business {
+    document business {
+        field business_id_num type int { indexing: summary | attribute }
+        field business_name type string { indexing: summary | index
+            index: enable-bm25 }
+        field business_categories type string { indexing: summary | index
+            index: enable-bm25 }
+        field attribute_values type tensor<float>(a[81]) { indexing: attribute }
+        field attribute_known type tensor<float>(a[81]) { indexing: attribute }
+        field category_embedding type tensor<bfloat16>(x[384]) { indexing: attribute }
+    }
+    fieldset default { fields: business_name, business_categories }
+}

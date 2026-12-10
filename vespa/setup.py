@@ -41,15 +41,23 @@ def inspect_container(name):
     return json.loads(docker('inspect', name))[0]
 
 
-def application_hash(include_exp5=True):
+def application_hash(include_exp5=True, include_business=True, include_exp15=True):
     digest = hashlib.sha256()
     for path in sorted(APPLICATION.rglob('*')):
         if path.is_file():
-            if not include_exp5 and path.relative_to(APPLICATION).as_posix() == 'schemas/ltr_review/exp5_hybrid.profile':
+            relative = path.relative_to(APPLICATION).as_posix()
+            if not include_exp5 and relative == 'schemas/ltr_review/exp5_hybrid.profile':
                 continue
-            digest.update(path.relative_to(APPLICATION).as_posix().encode())
+            if (not include_exp15 or not include_exp5 or not include_business) and relative == 'schemas/ltr_review/exp15_review.profile':
+                continue
+            if (not include_business or not include_exp5) and (relative == 'schemas/business.sd' or relative.startswith('schemas/business/')):
+                continue
+            digest.update(relative.encode())
             digest.update(b'\0')
-            digest.update(path.read_bytes())
+            content = path.read_bytes()
+            if (not include_business or not include_exp5) and relative == 'services.xml':
+                content = content.replace(b'            <document type="business" mode="index" />\n', b'')
+            digest.update(content)
     return digest.hexdigest()
 
 
@@ -88,7 +96,8 @@ def initialize_index(path, allow_application_change=False):
                 metadata.get('vespa_image') != BASE_IMAGE or
                 metadata.get('architecture') != platform.machine()):
             raise ValueError('Index was created for a different Vespa image or application package')
-        compatible_hashes = {application_hash(), application_hash(include_exp5=False)}
+        compatible_hashes = {application_hash(), application_hash(include_exp5=False), application_hash(include_exp15=False),
+                             application_hash(include_business=False)}
         if not allow_application_change and metadata.get('application_sha256') not in compatible_hashes:
             raise ValueError('Index was created for a different Vespa image or application package')
         if not (path / 'var').is_dir():
@@ -342,25 +351,29 @@ def archive(args):
     image_for('cpu')
     members = ['metadata.json', 'var']
     volumes = ['--volume', f'{index}:/index:ro,z']
-    if (index / 'feed.json').is_file():
-        feed = json.loads((index / 'feed.json').read_text())
+    feed_paths = [index / name for name in ('feed.json', 'business_feed.json') if (index / name).is_file()]
+    if feed_paths:
         database = args.database.resolve()
         embeddings = args.embeddings.resolve()
         with database.open('rb') as source:
             database_sha = hashlib.file_digest(source, 'sha256').hexdigest()
         with (embeddings / 'manifest.json').open('rb') as source:
             embeddings_sha = hashlib.file_digest(source, 'sha256').hexdigest()
-        if database_sha != feed['database_sha256'] or embeddings_sha != feed['embeddings_sha256']:
-            raise ValueError('Database and embeddings must match the review index')
+        for feed_path in feed_paths:
+            feed = json.loads(feed_path.read_text())
+            metadata = json.loads((index / 'metadata.json').read_text())
+            if (database_sha != feed['database_sha256'] or embeddings_sha != feed['embeddings_sha256']
+                    or feed['index_id'] != metadata['id']):
+                raise ValueError('Database and embeddings must match the index')
         for filename in ('reviews.npy', 'categories.npy', 'user_sums.npy'):
             if not (embeddings / filename).is_file():
                 raise ValueError(f'Embedding cache is missing {filename}')
         volumes += ['--volume', f'{database}:/bundle/database.sqlite3:ro,z',
                     '--volume', f'{embeddings}:/bundle/embeddings:ro,z']
-        members.append('feed.json')
+        members.extend(path.name for path in feed_paths)
     if (index / 'models').is_dir():
         members.append('models')
-    if (index / 'feed.json').is_file():
+    if feed_paths:
         members.extend(['-C', '/', 'bundle/database.sqlite3', 'bundle/embeddings'])
     with output.open('xb') as destination:
         subprocess.run(['docker', 'run', '--rm', '--user', 'root', '--entrypoint', 'tar',
@@ -394,7 +407,8 @@ def restore(args):
         bundled = 'bundle/database.sqlite3' in names
         skip_database = skip_embeddings = False
         if bundled:
-            feed_file = tar.extractfile('feed.json')
+            feed_name = 'feed.json' if 'feed.json' in names else 'business_feed.json'
+            feed_file = tar.extractfile(feed_name)
             if feed_file is None:
                 raise ValueError('Archive contains assets without a feed checkpoint')
             feed = json.load(feed_file)
@@ -430,6 +444,11 @@ def restore(args):
         metadata = json.loads((staging / 'metadata.json').read_text())
         if feed.get('index_id') != metadata['id']:
             raise ValueError('Archive feed checkpoint does not match the index')
+        business_feed_path = staging / 'business_feed.json'
+        if business_feed_path.exists():
+            business_feed = json.loads(business_feed_path.read_text())
+            if any(business_feed.get(key) != feed.get(key) for key in ('index_id', 'database_sha256', 'embeddings_sha256')):
+                raise ValueError('Archived business feed does not match the index')
         database_source = database if skip_database else staging / 'bundle/database.sqlite3'
         embeddings_source = embeddings if skip_embeddings else staging / 'bundle/embeddings'
         with database_source.open('rb') as stream:

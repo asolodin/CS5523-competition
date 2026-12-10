@@ -11,7 +11,7 @@ s_b & \text{if } \bar r_u \text{ does not exist and } s_b \text{ exists},\\
 \end{cases}
 $$
 
-Here $\bar r_u$, $\bar r_b$, and $\bar r$ are the user, business, and global means over training reviews; repeated reviews each contribute once. $s_b$ is the provided business star rating, which may reflect reviews outside the training split. Predictions are not rounded. The weights were compared on validation data.
+Here $\bar r_u$, $\bar r_b$, and $\bar r$ are the user, business, and global means over training reviews; repeated reviews each contribute once. $s_b$ is the provided business star rating.
 
 ## Evaluation on the Validation Set
 

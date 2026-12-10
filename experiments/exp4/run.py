@@ -2,89 +2,107 @@
 """Predict ratings using the EXP4 blend."""
 
 import argparse
-from contextlib import closing
 from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
-import sqlite3
+import tomllib
 from uuid import uuid4
 
+import numpy as np
+import torch
+
 from experiments.exp4.predictors import base_predictions
+from experiments.exp4.selector import Selector, predict
+from src.mlp_prediction import features, target_features
 from src.evaluation import evaluate, read_rows
 from src.pair_prediction import predict_pair_ratings
+from src.review_shortcut import LATEST_REVIEW_WEIGHT, shortcut_ratings
 
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def last_reviews(database, targets):
-    with closing(sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True)) as db:
-        users = dict(db.execute('SELECT user_id, user_id_num FROM users'))
-        businesses = dict(db.execute('SELECT business_id, business_id_num FROM businesses'))
-        wanted = {(users[u], businesses[b]): (u, b) for u, b in targets if u in users and b in businesses}
-        found = {}
-        for user, business, stars in db.execute('SELECT user_id_num, business_id_num, stars FROM train_review ORDER BY review_id_num DESC'):
-            pair = wanted.pop((user, business), None)
-            if pair is not None:
-                found[pair] = stars
-        return found
+def project_path(value):
+    path = Path(value)
+    return path if path.is_absolute() else ROOT / path
 
 
-def main():
+def parse_args(argv=None):
+    config = tomllib.loads((ROOT / 'setup.toml').read_text())
+    selected = config['selected'].get('exp4', {}).get('checkpoint')
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--database', type=Path, default=ROOT / 'tmp/sqlite/yelp.sqlite3')
-    parser.add_argument('--data', type=Path, default=ROOT / 'tmp/data/review_features')
-    parser.add_argument('--selector', type=Path)
+    parser.add_argument('--database', type=Path, default=ROOT / config['stores']['database'])
+    parser.add_argument('--data', type=Path, help='EXP10 feature cache')
+    parser.add_argument('--exp3-data', type=Path, help='EXP3 feature cache')
+    parser.add_argument('--selector', type=Path, default=ROOT / selected if selected else None)
+    parser.add_argument('--checkpoint', type=Path, help='EXP3 checkpoint override')
+    parser.add_argument('--pair-checkpoint', type=Path, help='EXP10 checkpoint override')
     parser.add_argument('--targets', type=Path, default=ROOT / 'data/val_review.json')
     parser.add_argument('--labels', type=Path, default=ROOT / 'data/val_review_ratings.json')
     parser.add_argument('--no-labels', dest='labels', action='store_const', const=None)
     parser.add_argument('--no-shortcut', dest='shortcut', action='store_false', default=True)
-    parser.add_argument('--workers', type=int, default=12)
-    parser.add_argument('--output', type=Path, default=ROOT / 'tmp/scratch/exp4')
-    args = parser.parse_args()
-    allowed = (ROOT / 'tmp/scratch', ROOT / 'tmp/evaluation', ROOT / 'experiments/exp4/results')
+    parser.add_argument('--workers', type=int, default=config['settings']['exp4']['workers'])
+    parser.add_argument('--output', type=Path, default=ROOT / 'tmp/evaluation/exp4')
+    args = parser.parse_args(argv)
+    allowed = (ROOT / 'tmp/evaluation', ROOT / 'experiments/exp4/results')
     if not any(args.output.resolve().is_relative_to(path.resolve()) for path in allowed):
-        parser.error('output must be inside tmp/scratch, tmp/evaluation, or experiments/exp4/results')
-    selectors = sorted((ROOT / 'tmp/artifacts/exp4').glob('run-*/selector.json'))
-    selector_path = args.selector or (selectors[-1] if selectors else None)
-    if selector_path is None:
-        parser.error('no selector found; train EXP4 first')
-    selector = json.loads(selector_path.read_text())
-    checkpoint = Path(selector['mlp_checkpoint'])
-    inputs = [(checkpoint, selector['mlp_sha256']), (args.database, selector['database_sha256'])]
-    pair_checkpoint = Path(selector['pair_checkpoint']) if 'pair_checkpoint' in selector else None
-    if pair_checkpoint:
-        inputs.append((pair_checkpoint, selector['pair_sha256']))
+        parser.error('output must be inside tmp/evaluation or experiments/exp4/results')
+    return args
+
+
+def load_selector(args):
+    if args.selector is None:
+        raise ValueError('select a trained EXP4 checkpoint in setup.toml or pass --selector')
+    selector = json.loads(args.selector.read_text())
+    if selector.get('type') != 'mlp':
+        raise ValueError('EXP4 requires an MLP selector')
+    paths = {'exp3_data': args.exp3_data or project_path(selector['exp3_data']),
+             'pair_data': args.data or project_path(selector['pair_data']),
+             'checkpoint': args.checkpoint or project_path(selector['mlp_checkpoint']),
+             'pair_checkpoint': args.pair_checkpoint or project_path(selector['pair_checkpoint'])}
+    inputs = ((paths['checkpoint'], selector['mlp_sha256']), (args.database, selector['database_sha256']),
+              (paths['pair_checkpoint'], selector['pair_sha256']))
     for path, expected in inputs:
         with path.open('rb') as source:
             if hashlib.file_digest(source, 'sha256').hexdigest() != expected:
                 raise ValueError(f'{path} differs from the selector training input')
+    return selector, paths
+
+
+def predict_blends(args, selector, paths, targets):
+    if not targets:
+        return {}
+    pearson, mlp = base_predictions(args.database, paths['exp3_data'], paths['checkpoint'], targets, args.workers)
+    pair_ratings = predict_pair_ratings(args.database, paths['pair_data'], paths['pair_checkpoint'], targets)
+    exp3 = torch.load(paths['checkpoint'], map_location='cpu', weights_only=True)
+    inputs = features(paths['exp3_data'], target_features(args.database, targets), exp3)
+    bases = np.column_stack(([row['stars'] for row in pearson], mlp, pair_ratings)).astype(np.float32)
+    state = torch.load(args.selector.parent / selector['selector_checkpoint'], map_location='cpu', weights_only=True)
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    model = Selector(state['feature_width'], bases.shape[1]).to(device)
+    model.load_state_dict(state['state_dict'])
+    ratings, weights = predict(model, inputs, bases, device)
+    return {(target['user_id'], target['business_id']):
+            {'stars': float(rating), 'method': 'blend', 'neighbor_count': detail['neighbor_count'],
+             'pearson': detail['stars'], 'mlp': mlp_rating, 'exp10': pair_rating, 'weights': weight.tolist()}
+            for target, detail, mlp_rating, pair_rating, rating, weight in
+            zip(targets, pearson, mlp, pair_ratings, ratings, weights, strict=True)}
+
+
+def main():
+    args = parse_args()
+    selector, paths = load_selector(args)
     targets = read_rows(args.targets)
     pairs = [(row['user_id'], row['business_id']) for row in targets]
-    known = last_reviews(args.database, pairs) if args.shortcut else {}
+    known = shortcut_ratings(args.database, pairs) if args.shortcut else {}
     selected = [row for row in targets if (row['user_id'], row['business_id']) not in known]
-    pearson, mlp = base_predictions(args.database, args.data, checkpoint, selected, args.workers) if selected else ([], [])
-    pair_ratings = predict_pair_ratings(args.database, args.data, pair_checkpoint, selected) if selected and pair_checkpoint else [None] * len(selected)
-    blended = {}
-    for target, prediction, mlp_rating, pair_rating in zip(selected, pearson, mlp, pair_ratings, strict=True):
-        count = prediction['neighbor_count']
-        group = 0 if count < 4 else 1 if count < 10 else 2
-        if pair_checkpoint:
-            weights = selector['group_weights'][group]
-            stars = weights[0] * prediction['stars'] + weights[1] * mlp_rating + weights[2] * pair_rating
-        else:
-            weight = selector['pearson_weights'][group]
-            stars = weight * prediction['stars'] + (1 - weight) * mlp_rating
-        result = {'stars': stars, 'method': 'blend', 'neighbor_count': count,
-                  'pearson': prediction['stars'], 'mlp': mlp_rating}
-        if pair_checkpoint:
-            result['exp10'] = pair_rating
-        blended[(target['user_id'], target['business_id'])] = result
+    blended = predict_blends(args, selector, paths, selected)
     predictions = []
     for user, business in pairs:
         pair = (user, business)
         result = {'stars': known[pair], 'method': 'training_review'} if pair in known else blended[pair]
+        result['stars'] = max(1.0, min(5.0, result['stars']))
         predictions.append({'user_id': user, 'business_id': business, **result})
     timestamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     output = args.output / f'run-{timestamp}-{uuid4().hex[:8]}'
@@ -93,9 +111,10 @@ def main():
         for row in predictions:
             destination.write(json.dumps({key: row[key] for key in ('user_id', 'business_id', 'stars')}) + '\n')
             details.write(json.dumps(row) + '\n')
-    results = {'experiment': 'exp4', 'selector': str(selector_path), 'targets': str(args.targets),
-               'shortcut': args.shortcut, 'shortcut_pairs': len(known), 'output': str(output.resolve())}
-    if args.labels:
+    results = {'experiment': 'exp4', 'selector': str(args.selector), 'targets': str(args.targets),
+               'shortcut': args.shortcut, 'shortcut_pairs': len(known),
+               'shortcut_latest_weight': LATEST_REVIEW_WEIGHT, 'output': str(output.resolve())}
+    if args.labels is not None:
         results['metrics'] = evaluate(predictions, read_rows(args.labels))
     (output / 'results.json').write_text(json.dumps(results, indent=2) + '\n')
     print(json.dumps(results, indent=2))

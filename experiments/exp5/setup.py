@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare the shared Vespa review index for EXP5."""
+"""Prepare the Vespa business index for EXP5."""
 
 import argparse
 from pathlib import Path
@@ -42,9 +42,9 @@ def main():
     run('vespa/setup.py', *startup)
     run('vespa/prepare_embeddings.py', '--database', args.database, '--output', args.embeddings,
         '--batch-size', args.embedding_batch_size, '--device', args.device)
-    run('vespa/feed_reviews.py', '--database', args.database, '--embeddings', args.embeddings,
+    run('vespa/feed_businesses.py', '--database', args.database, '--embeddings', args.embeddings,
         '--index-dir', args.index_dir, '--name', args.name, '--workers', args.feed_workers)
-    print('EXP5 review index is ready', flush=True)
+    print('EXP5 business index is ready', flush=True)
 
 
 if __name__ == '__main__':

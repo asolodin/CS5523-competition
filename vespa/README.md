@@ -35,6 +35,10 @@ Archives contain the Vespa state and compatibility metadata. When reviews have b
 
 The `ltr_review` schema holds training reviews, business features, training-history statistics, and 384-dimensional vectors. Its candidate profile scores business name and category text. EXP6's trained model uses the ranking features to rerank the top 50 candidates.
 
+The `business` schema holds one document per business for EXP5. Its feed uses the shared category embeddings and records its progress in `business_feed.json`.
+
+Build or resume the business feed with `.venv/bin/python experiments/exp5/setup.py`. Run this after restoring an archive that predates the business index.
+
 Build the complete EXP6 pipeline from the training split with:
 
 ```bash

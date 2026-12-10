@@ -22,11 +22,13 @@ $$
 The batch loss also includes the regularization term below, which discourages large vectors and biases. IDs without training reviews contribute zero vectors and biases.
 
 $$
-L = \operatorname{MSE}(\hat r, r) + 0.001\,\operatorname{mean}(\|\mathbf{p}_u\|^2 + \|\mathbf{q}_b\|^2 + a_u^2 + b_b^2)
+L = \operatorname{MSE}(\hat r, r) + 0.125\,\operatorname{mean}(\|\mathbf{p}_u\|^2 + \|\mathbf{q}_b\|^2 + a_u^2 + b_b^2)
 $$
 
 Training uses every review, 20 epochs, batches of 8,192 and SparseAdam with learning rate 0.01. Predictions are not rounded or clipped.
 
 | Dataset | Pairs | RMSE | RMSE_125 |
 |---|---:|---:|---:|
-| Validation | 31,492 | 0.772476 | 1.017511 |
+| Validation | 31,492 | 0.713535 | 0.965083 |
+
+The regularization weight was selected by comparing validation results.
