@@ -1,3 +1,4 @@
+import copy
 import hashlib
 import io
 import json
@@ -9,7 +10,8 @@ import unittest
 from unittest.mock import patch
 
 from src.setup_cache import Cache, FolderParser, canonical_hash, sha256, stage_key, store_digest
-from src.setup_pipeline import Pipeline, ROOT, verify_split
+from src.setup_pipeline import (BASE_MODEL_SOURCES, PREVIOUS_MODEL_LOADING_SOURCES,
+                                Pipeline, ROOT, verify_split)
 
 
 KEY = canonical_hash({})
@@ -155,6 +157,44 @@ class SetupPipelineTests(unittest.TestCase):
         result = cache.ensure('demo', key, recipe, target, lambda p: self.fail('unexpected build'))
         self.assertEqual(result['recipe'], recipe)
         self.assertEqual(target.read_text(), 'data')
+
+    def test_model_loading_refactor_reuses_only_the_reviewed_recipe(self):
+        files = ('src/setup_pipeline.py', 'experiments/exp4/train.py', 'experiments/exp4/selector.py',
+                 'experiments/exp4/predictors.py', *BASE_MODEL_SOURCES)
+        recipe = {'name': 'exp4', 'source_sha256': {path: sha256(ROOT / path) for path in files},
+                  'settings': {}, 'dependencies': {}, 'versions': {}, 'format': 1}
+        previous = copy.deepcopy(recipe)
+        for path in BASE_MODEL_SOURCES:
+            previous['source_sha256'].pop(path)
+        previous['source_sha256'].update(PREVIOUS_MODEL_LOADING_SOURCES)
+        pipeline = object.__new__(Pipeline)
+        self.assertIn(previous, list(pipeline.previous_recipes('exp4', recipe)))
+        changed = copy.deepcopy(recipe)
+        changed['source_sha256']['experiments/exp10/predictor.py'] = 'changed'
+        self.assertNotIn(previous, list(pipeline.previous_recipes('exp4', changed)))
+
+    def test_compatible_migration_can_download_the_previous_cache(self):
+        origin = Cache(self.root / 'origin-cache', self.url, offline=True)
+        store = self.root / 'source'
+        old_recipe = {'version': 1}
+        old_key = canonical_hash(old_recipe)
+        origin.ensure('demo', old_key, old_recipe, store, lambda p: p.write_text('data'))
+        manifest_name, archive_name = origin.names('demo', old_key)
+        mid, aid = 'a' * 25, 'b' * 25
+        listing = ('<html><title>Cache</title>'
+                   f'<a href="https://drive.google.com/file/d/{mid}/view">{manifest_name}</a>'
+                   f'<a href="https://drive.google.com/file/d/{aid}/view">{archive_name}</a></html>').encode()
+        payload = {mid: (origin.root / manifest_name).read_bytes(), aid: (origin.root / archive_name).read_bytes()}
+        def get(url, params=None, **kwargs):
+            return Response(listing) if 'embeddedfolderview' in url else Response(payload[params['id']], attachment=True)
+        cache = Cache(self.root / 'download-cache', self.url)
+        target = self.root / 'restored'
+        recipe = {'version': 2}
+        key = canonical_hash(recipe)
+        with patch('src.setup_cache.requests.get', side_effect=get):
+            self.assertTrue(cache.migrate('demo', key, recipe, target, old_key))
+        self.assertEqual(target.read_text(), 'data')
+        self.assertEqual(json.loads(cache.local_manifest('demo', key).read_text())['recipe'], recipe)
 
     def test_model_settings_are_independent(self):
         import tomllib

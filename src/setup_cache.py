@@ -11,11 +11,16 @@ from uuid import uuid4
 
 import requests
 
-# Only these reviewed versions may adopt artifacts built before the settings refactor.
+# Only these reviewed versions may reuse artifacts from compatible refactors.
 MIGRATION_TARGETS = {
-    'src/setup_pipeline.py': '5487cf392f4fd40f800f897d34b579bf81b49514a8cbb72b0e80fbab7e7d2d07',
-    'experiments/exp4/train.py': '16b16d8dfcb0c06abab960231ef7a544c5ab4e2f6b8edd3b5f18bbb342c68281',
-    'experiments/exp4/selector.py': 'a19b0dcbb46108175d2f47059a56cd6a2e66b55144b1ff392b41b9203ded39e8',
+    'src/setup_pipeline.py': 'efc5eaf8d6ec20029e987e2bc15ff1f73b7fd6fd87b6f5156a503b62ecced6fb',
+    'experiments/exp4/train.py': 'eeea9bdfb232a3528e5097a897d4f4974636d5bff13491d4429f25e01ab82f1f',
+    'experiments/exp4/selector.py': 'ab4ee29214dea086be1aafa4709b0e2803d4e745392cbc3bb1f7adb4d34d3920',
+    'experiments/exp4/predictors.py': '22bd870c99bd571899573753200a1c88d7b70f29c14ee592c4f8b869160b65ad',
+    'experiments/exp1/predictor.py': '6928c3d482397e318f2fccd795b015ac85451ce6e34188fe0276f89ecfd660de',
+    'experiments/exp3/predictor.py': '4314553227569a59228fe46c0fe557472d55c8d0f8956bd1bad9a94f4b735587',
+    'experiments/exp10/predictor.py': 'f0d2fd2e541353ca20bc8baf6ebc6f6834197348cf53362fb6e6e59ec55e4b22',
+    'src/pair_model.py': '3617939070a936a910894977669806d2d96b48ecda4263e6d7843a0b6f472b87',
 }
 
 

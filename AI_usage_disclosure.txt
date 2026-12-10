@@ -1,0 +1,8 @@
+Andrei Solodin
+12/02/2026
+CSCI 5523 (001)
+
+Competition AI Disclosure:
+I used codex/gpt-6.1 terra high for all of the code generation on this project. All of the experiment design ideas,
+including all the base models and the ensemble model, training and hyperparameter search were mine. I consulted
+with codex on ways to improve my models, but most of the time the results were worse with its suggestions.

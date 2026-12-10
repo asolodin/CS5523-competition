@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from src.pearson_predictor import Exp1, predict_one
 from src.evaluation import evaluate, read_rows
+from experiments.exp1.predictor import predict_targets
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,8 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def run(database, targets_path, labels_path, output, workers=12, min_common=3, max_neighbors=10):
     targets = read_rows(targets_path)
-    with Exp1(database, workers, min_common, max_neighbors) as model:
-        predictions = [predict_one(model, row['user_id'], row['business_id']) for row in targets]
+    predictions = predict_targets(database, targets, workers, min_common, max_neighbors)
     results = {'experiment': 'exp1', 'database': str(database), 'targets': str(targets_path),
                'output': str(output.resolve()), 'min_common': min_common, 'max_neighbors': max_neighbors,
                'prediction_methods': dict(Counter(row['method'] for row in predictions))}

@@ -34,7 +34,19 @@ PREVIOUS_SOURCES = {
 }
 PREVIOUS_PIPELINES = ('d8fe3368ca588640f4ab76878c778b2fa6a581b318996d55cf5e720119c46e56',
                       '2d403dd07d9e4020be11c46aa861ddf57ca6538caa3fa959222bf61aabd93516',
-                      'f1d0cc9b7ebe69d18479bda4781ec8087513d01f6bd3dab6ecd68059edd402ab')
+                      'f1d0cc9b7ebe69d18479bda4781ec8087513d01f6bd3dab6ecd68059edd402ab',
+                      '5487cf392f4fd40f800f897d34b579bf81b49514a8cbb72b0e80fbab7e7d2d07',
+                      'fbf7afa6d5c55fba1a1857c62d00d1659b74b5aa917c1343139bed59ffd4ff15')
+
+BASE_MODEL_SOURCES = ('experiments/exp1/predictor.py', 'experiments/exp3/predictor.py',
+                      'experiments/exp10/predictor.py', 'src/pair_model.py')
+PREVIOUS_MODEL_LOADING_SOURCES = {
+    'src/setup_pipeline.py': '5487cf392f4fd40f800f897d34b579bf81b49514a8cbb72b0e80fbab7e7d2d07',
+    'experiments/exp4/train.py': '3bdc7f81467860a76e086556c8ca33644c3e7e9ea722c804716d81caefac59f9',
+    'experiments/exp4/selector.py': 'a19b0dcbb46108175d2f47059a56cd6a2e66b55144b1ff392b41b9203ded39e8',
+    'experiments/exp4/predictors.py': 'b361f159be4779645d7488ba0596588888a2bebdab9fae0be23f1ed239288028',
+    'src/pair_prediction.py': '77d1ce78445a99a180df3d1411bd19af31e92ce2f67832585671028eefeeb06d',
+}
 
 EXP4_PREVIOUS_SETTINGS = {'device': 'auto', 'workers': 12, 'epochs': 100, 'batch_size': 512,
                           'learning_rate': 0.001, 'seed': 42, 'patience': 8}
@@ -243,6 +255,14 @@ class Pipeline:
             recent = copy.deepcopy(recipe)
             recent['source_sha256']['src/setup_pipeline.py'] = pipeline
             yield recent
+        refactor_sources = ('experiments/exp4/train.py', 'experiments/exp4/selector.py',
+                            'experiments/exp4/predictors.py', *BASE_MODEL_SOURCES)
+        if name == 'exp4' and all(sources.get(path) == MIGRATION_TARGETS.get(path) for path in refactor_sources):
+            previous = copy.deepcopy(recipe)
+            for path in BASE_MODEL_SOURCES:
+                previous['source_sha256'].pop(path)
+            previous['source_sha256'].update(PREVIOUS_MODEL_LOADING_SOURCES)
+            yield previous
         if name == 'exp4' and any(sources.get(path) != MIGRATION_TARGETS[path]
                                   for path in ('experiments/exp4/train.py', 'experiments/exp4/selector.py')):
             return
@@ -389,8 +409,8 @@ class Pipeline:
         self.stage('exp4', exp4, ['database', 'split', 'similarity', 'review_features', 'full_history', 'exp3', 'exp10'],
                    dict(settings),
                    ['experiments/exp4/train.py', 'experiments/exp4/selector.py', 'experiments/exp4/predictors.py',
-                    'src/pearson_predictor.py', 'src/pair_prediction.py', 'src/mlp_prediction.py',
-                    'src/rating_mlp.py', 'src/review_features.py', 'src/setup_pipeline.py'], build_selector)
+                    'src/pearson_predictor.py', 'src/mlp_prediction.py', 'src/rating_mlp.py',
+                    'src/review_features.py', 'src/setup_pipeline.py', *BASE_MODEL_SOURCES], build_selector)
         return self
 
     def report(self, include_models):

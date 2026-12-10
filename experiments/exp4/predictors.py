@@ -1,31 +1,18 @@
-"""Base predictions for the EXP4 blend."""
+"""Collect the base-model predictions and selector features for EXP4."""
 
-import hashlib
-import json
-
-import torch
-
-from src.mlp_prediction import features, predict, target_features
-from src.pearson_predictor import Exp1, predict_one
-from src.rating_mlp import RatingMLP
+from experiments.exp1.predictor import predict_targets
+from experiments.exp3.predictor import Predictor as Exp3
+from experiments.exp10.predictor import Predictor as Exp10
 
 
-def base_predictions(database, cache, checkpoint_path, targets, workers=12):
-    checkpoint = torch.load(checkpoint_path, map_location='cpu', weights_only=True)
-    metadata = json.loads((cache / 'metadata.json').read_text())
-    if checkpoint['metadata'] != metadata:
-        raise ValueError('MLP checkpoint and feature cache do not match')
-    with database.open('rb') as source:
-        digest = hashlib.file_digest(source, 'sha256').hexdigest()
-    if digest != metadata['database_sha256']:
-        raise ValueError('database differs from the MLP training data')
-
-    with Exp1(database, workers=workers) as model:
-        pearson = [predict_one(model, row['user_id'], row['business_id']) for row in targets]
-
-    examples = target_features(database, targets)
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    model = RatingMLP(checkpoint['input_width']).to(device)
-    model.load_state_dict(checkpoint['state_dict'])
-    mlp = predict(model, features(cache, examples, checkpoint), device, 1024)
-    return pearson, mlp
+def base_predictions(database, exp3_cache, exp3_checkpoint, exp10_cache, exp10_checkpoint, targets, workers=12):
+    # EXP1 returns neighborhood details as well as each rating.
+    pearson = predict_targets(database, targets, workers)
+    exp3 = Exp3(database, exp3_cache, exp3_checkpoint)
+    # Reuse EXP3's user–business vectors as input to the selector.
+    vectors = exp3.features(targets)
+    mlp = exp3.predict(vectors)
+    # EXP10 constructs its own features because its checkpoint uses a different feature cache.
+    exp10 = Exp10(database, exp10_cache, exp10_checkpoint)
+    pair = exp10.predict(targets)
+    return pearson, mlp, pair, vectors

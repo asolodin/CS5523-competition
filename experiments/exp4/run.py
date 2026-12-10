@@ -14,9 +14,7 @@ import torch
 
 from experiments.exp4.predictors import base_predictions
 from experiments.exp4.selector import Selector, predict
-from src.mlp_prediction import features, target_features
 from src.evaluation import evaluate, read_rows
-from src.pair_prediction import predict_pair_ratings
 from src.review_shortcut import LATEST_REVIEW_WEIGHT, shortcut_ratings
 
 
@@ -57,12 +55,14 @@ def load_selector(args):
     selector = json.loads(args.selector.read_text())
     if selector.get('type') != 'mlp':
         raise ValueError('EXP4 requires an MLP selector')
+    # The selector records the base-model artifacts it was trained with; CLI options can override their locations.
     paths = {'exp3_data': args.exp3_data or project_path(selector['exp3_data']),
              'pair_data': args.data or project_path(selector['pair_data']),
              'checkpoint': args.checkpoint or project_path(selector['mlp_checkpoint']),
              'pair_checkpoint': args.pair_checkpoint or project_path(selector['pair_checkpoint'])}
     inputs = ((paths['checkpoint'], selector['mlp_sha256']), (args.database, selector['database_sha256']),
               (paths['pair_checkpoint'], selector['pair_sha256']))
+    # Check content, not just paths, so a selector is not paired with different training data or weights.
     for path, expected in inputs:
         with path.open('rb') as source:
             if hashlib.file_digest(source, 'sha256').hexdigest() != expected:
@@ -71,18 +71,22 @@ def load_selector(args):
 
 
 def predict_blends(args, selector, paths, targets):
+    # When every pair uses the shortcut, the base models do not need to be loaded.
     if not targets:
         return {}
-    pearson, mlp = base_predictions(args.database, paths['exp3_data'], paths['checkpoint'], targets, args.workers)
-    pair_ratings = predict_pair_ratings(args.database, paths['pair_data'], paths['pair_checkpoint'], targets)
-    exp3 = torch.load(paths['checkpoint'], map_location='cpu', weights_only=True)
-    inputs = features(paths['exp3_data'], target_features(args.database, targets), exp3)
+    # Each experiment initializes itself; EXP3 also supplies the feature vectors used by the selector.
+    pearson, mlp, pair_ratings, inputs = base_predictions(
+        args.database, paths['exp3_data'], paths['checkpoint'],
+        paths['pair_data'], paths['pair_checkpoint'], targets, args.workers)
+    # Keep this column order consistent with selector training: EXP1, EXP3, then EXP10.
     bases = np.column_stack(([row['stars'] for row in pearson], mlp, pair_ratings)).astype(np.float32)
+    # Load the selector separately from the base models and use the GPU when available.
     state = torch.load(args.selector.parent / selector['selector_checkpoint'], map_location='cpu', weights_only=True)
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     model = Selector(state['feature_width'], bases.shape[1]).to(device)
     model.load_state_dict(state['state_dict'])
     ratings, weights = predict(model, inputs, bases, device)
+    # Keep the base scores, neighbor count, and weights for inspection alongside each blended rating.
     return {(target['user_id'], target['business_id']):
             {'stars': float(rating), 'method': 'blend', 'neighbor_count': detail['neighbor_count'],
              'pearson': detail['stars'], 'mlp': mlp_rating, 'exp10': pair_rating, 'weights': weight.tolist()}
@@ -95,18 +99,22 @@ def main():
     selector, paths = load_selector(args)
     targets = read_rows(args.targets)
     pairs = [(row['user_id'], row['business_id']) for row in targets]
+    # Known pairs bypass the selector: one review is used directly; repeated reviews use the 80/20 shortcut.
     known = shortcut_ratings(args.database, pairs) if args.shortcut else {}
+    # Only pairs without a shortcut need the comparatively expensive base-model predictions.
     selected = [row for row in targets if (row['user_id'], row['business_id']) not in known]
     blended = predict_blends(args, selector, paths, selected)
     predictions = []
     for user, business in pairs:
         pair = (user, business)
         result = {'stars': known[pair], 'method': 'training_review'} if pair in known else blended[pair]
+        # Both prediction paths are constrained to the allowed 1–5 rating range.
         result['stars'] = max(1.0, min(5.0, result['stars']))
         predictions.append({'user_id': user, 'business_id': business, **result})
     timestamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     output = args.output / f'run-{timestamp}-{uuid4().hex[:8]}'
     output.mkdir(parents=True)
+    # Write the submission fields separately from diagnostics; a new run directory preserves previous results.
     with (output / 'predictions.jsonl').open('x') as destination, (output / 'prediction_details.jsonl').open('x') as details:
         for row in predictions:
             destination.write(json.dumps({key: row[key] for key in ('user_id', 'business_id', 'stars')}) + '\n')
@@ -114,6 +122,7 @@ def main():
     results = {'experiment': 'exp4', 'selector': str(args.selector), 'targets': str(args.targets),
                'shortcut': args.shortcut, 'shortcut_pairs': len(known),
                'shortcut_latest_weight': LATEST_REVIEW_WEIGHT, 'output': str(output.resolve())}
+    # Labels are optional: evaluate when available, or produce predictions alone.
     if args.labels is not None:
         results['metrics'] = evaluate(predictions, read_rows(args.labels))
     (output / 'results.json').write_text(json.dumps(results, indent=2) + '\n')

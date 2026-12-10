@@ -11,25 +11,11 @@ from uuid import uuid4
 
 import numpy as np
 import torch
-from torch.nn import functional as F
-
-from experiments.exp10.cluster import load_model
+from experiments.exp10.predictor import Predictor, cluster_prediction
 from src.evaluation import evaluate, read_rows
-from src.mlp_prediction import features, target_features
 
 
 ROOT = Path(__file__).resolve().parents[2]
-
-
-def cluster_prediction(vectors, centers, ratings, neighbors):
-    distances = torch.cdist(F.normalize(vectors, dim=1).double(), centers.double())
-    nearest, indices = distances.topk(neighbors, dim=1, largest=False)
-    values = ratings[indices].to(distances.dtype)
-    if neighbors == 1:
-        return values[:, 0]
-    total = nearest.sum(dim=1)
-    weight = torch.where(total == 0, 0.5, nearest[:, 0] / total.clamp_min(torch.finfo(total.dtype).tiny))
-    return values[:, 0] + weight * (values[:, 1] - values[:, 0])
 
 
 def parse_args(argv=None):
@@ -54,13 +40,8 @@ def parse_args(argv=None):
 
 def main():
     args = parse_args()
-    checkpoint = torch.load(args.checkpoint, map_location='cpu', weights_only=True)
-    metadata = json.loads((args.data / 'metadata.json').read_text())
-    with args.database.open('rb') as stream:
-        database_hash = hashlib.file_digest(stream, 'sha256').hexdigest()
-    if checkpoint['metadata'] != metadata or checkpoint['database_sha256'] != database_hash:
-        raise ValueError('Model, feature cache, and database do not match')
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    model = Predictor(args.database, args.data, args.checkpoint)
+    device = model.device
     centers = ratings = None
     if args.method == 'cluster':
         if args.centers is None:
@@ -76,21 +57,9 @@ def main():
             centers = torch.as_tensor(saved['centers'], dtype=torch.float32, device=device)
             ratings = torch.as_tensor(saved['ratings'], dtype=torch.long, device=device)
     targets = read_rows(args.targets)
-    examples = target_features(args.database, targets)
-    vectors = features(args.data, examples, checkpoint)
-    model = load_model(checkpoint, device)
-    predictions = []
-    with torch.no_grad():
-        for start in range(0, len(targets), args.batch_size):
-            end = min(start + args.batch_size, len(targets))
-            inputs = torch.from_numpy(vectors[start:end]).to(device)
-            users = torch.tensor([row['user'] for row in examples[start:end]], dtype=torch.long, device=device)
-            businesses = torch.tensor([row['business'] for row in examples[start:end]], dtype=torch.long, device=device)
-            pair_vectors, scores = model(inputs, users, businesses)
-            if args.method == 'cluster':
-                scores = cluster_prediction(pair_vectors, centers, ratings, args.cluster_neighbors)
-            predictions.extend({'user_id': row['user_id'], 'business_id': row['business_id'], 'stars': score}
-                               for row, score in zip(targets[start:end], scores.cpu().tolist(), strict=True))
+    scores = model.predict(targets, args.batch_size, centers, ratings, args.cluster_neighbors)
+    predictions = [{'user_id': row['user_id'], 'business_id': row['business_id'], 'stars': score}
+                   for row, score in zip(targets, scores, strict=True)]
     output = args.output / f"run-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{uuid4().hex[:8]}"
     output.mkdir(parents=True)
     with (output / 'predictions.jsonl').open('w') as stream:

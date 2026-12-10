@@ -2,17 +2,14 @@
 
 import argparse
 from datetime import datetime, timezone
-import hashlib
 import json
 from pathlib import Path
 import tomllib
 from uuid import uuid4
 
-import torch
-
+from experiments.exp3.predictor import Predictor
 from src.evaluation import evaluate, read_rows
-from src.mlp_prediction import ROOT, features, predict, target_features
-from src.rating_mlp import RatingMLP
+from src.mlp_prediction import ROOT
 
 
 def parse_args(argv=None):
@@ -31,27 +28,16 @@ def parse_args(argv=None):
 
 def main():
     args = parse_args()
-    checkpoint = torch.load(args.checkpoint, map_location='cpu', weights_only=True)
-    metadata = json.loads((args.data / 'metadata.json').read_text())
-    if metadata != checkpoint['metadata']:
-        raise ValueError('checkpoint and feature cache do not match')
-    with args.database.open('rb') as source:
-        database_hash = hashlib.file_digest(source, 'sha256').hexdigest()
-    if database_hash != metadata['database_sha256']:
-        raise ValueError('database differs from the training data')
     targets = read_rows(args.targets)
-    examples = target_features(args.database, targets)
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    model = RatingMLP(checkpoint['input_width']).to(device)
-    model.load_state_dict(checkpoint['state_dict'])
-    ratings = predict(model, features(args.data, examples, checkpoint), device, args.batch_size)
+    model = Predictor(args.database, args.data, args.checkpoint)
+    ratings = model.predict(model.features(targets), args.batch_size)
     predictions = [dict(target, stars=rating) for target, rating in zip(targets, ratings, strict=True)]
     output = args.output / f"run-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{uuid4().hex[:8]}"
     output.mkdir(parents=True)
     with (output / 'predictions.jsonl').open('x') as stream:
         for row in predictions:
             stream.write(json.dumps(row) + '\n')
-    results = {'experiment': 'exp3', 'device': str(device), 'checkpoint': str(args.checkpoint),
+    results = {'experiment': 'exp3', 'device': str(model.device), 'checkpoint': str(args.checkpoint),
                'cache': str(args.data), 'output': str(output.resolve())}
     if args.labels is not None:
         results['metrics'] = evaluate(predictions, read_rows(args.labels))
